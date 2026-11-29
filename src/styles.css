@@ -469,12 +469,12 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .add-task-row .add-task-btn{flex:0 1 auto;width:auto;min-height:44px}
 .preset-shortcut{color:var(--text2);font-weight:500}
 .tl-group{margin-bottom:10px}
-.tl-block{background:none;margin-bottom:0;--rail-color:var(--group-color);--rail-fill:color-mix(in srgb,var(--group-color) 11%,var(--surface));overflow:visible;min-height:0}
+.tl-block{background:none;margin-bottom:0;--rail-inset:28px;--rail-color:var(--group-color);--rail-fill:color-mix(in srgb,var(--group-color) 11%,var(--surface));overflow:visible;min-height:0}
 .tl-block::before{content:"";position:absolute;inset-block:21px -31px;inset-inline-start:11px;width:2px;background:var(--group-color);pointer-events:none}
 .tl-group:has(+ .tl-cap) .tl-block::before{bottom:-10px}
 .tl-block.sel{box-shadow:0 0 0 2px var(--group-color)}
 .tl-inner,.tl-block.collapsed .tl-inner{padding:0}
-.tl-top,.tl-block.collapsed .tl-top{position:relative;margin:0 0 0 28px;padding:7px 8px 7px 12px;min-height:48px;gap:8px;align-items:center;background:var(--rail-fill);border-radius:var(--r-sm)}
+.tl-top,.tl-block.collapsed .tl-top{position:relative;margin:0;margin-inline-start:var(--rail-inset);padding:7px 8px 7px 12px;min-height:48px;gap:8px;align-items:center;background:var(--rail-fill);border-radius:var(--r-sm)}
 .tl-top::before{content:"";position:absolute;inset-inline-start:-22px;top:calc(50% - 6px);width:12px;height:12px;border-radius:50%;background:var(--group-color)}
 .tl-title-row{flex:1;min-width:0;gap:8px}
 .tl-time,.tl-block.collapsed .tl-time{font-size:20px;color:var(--rail-color);font-variant-numeric:tabular-nums;flex-shrink:0}
@@ -494,8 +494,12 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-task-row.tl-now{background:var(--rail-fill)}
 .tl-task-start,.tl-task-row.tl-now .tl-task-start{color:var(--rail-color);font-variant-numeric:tabular-nums}
 .tl-task-dur{color:var(--text2);font-variant-numeric:tabular-nums}
-.tl-task-row.has-progress{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;row-gap:5px}
-.tl-task-row.has-progress::before{top:15px}
+.tl-task-row.tl-now.has-progress{
+  margin-inline-start:var(--rail-inset);padding-inline-start:12px;
+  display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;row-gap:5px;
+}
+.tl-task-row.has-progress::before{inset-inline-start:calc(8px - var(--rail-inset));top:15px}
+.tl-task-row.has-progress::after{inset-inline-start:12px}
 .tl-task-progress{
   --progress-track:#babac3;
   --progress-fill:var(--group-color);
@@ -505,8 +509,7 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
   color:var(--text);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;
 }
 [data-dark] .tl-task-progress{
-  --progress-track:#85858e;
-  --progress-fill:color-mix(in srgb,var(--group-color) 58%,white);
+  --progress-track:#62626b;
 }
 .tl-task-progress span{flex-shrink:0}
 .tl-task-progress progress{flex:1;width:0;min-width:0;height:8px;border:0;border-radius:99px;appearance:none;background:var(--progress-track);color:var(--progress-fill);accent-color:var(--progress-fill);overflow:hidden}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'timeplanner-v0.17-r2';
+const CACHE_NAME = 'timeplanner-v0.17.1';
 const APP_SHELL = [
   './',
   './index.html',

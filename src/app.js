@@ -23,7 +23,7 @@ function buttonAccentTextColor(hex){
 // ── STATE ────────────────────────────────────────────────────────
 // task: {id, name, mins, colorId}
 let tasks=[], presets=[], dlTime='18:00', dlName='', planMode='deadline', startAt=null;
-let startClock='', startDelay=5, startTimestamp=null;
+let startClock='', startDelay=5, startTimestamp=null, deadlineTimestamp=null;
 let defaultColorId='c5'; // yellow
 let selMode=false, selectedIds=new Set();
 let tlOrder=[], tlCollapsed={}, tlSelected=null, tlDragSrc=null, groupNames={};
@@ -35,22 +35,27 @@ function createBlankTask(previous){
 
 // ── PERSIST ──────────────────────────────────────────────────────
 function save(){
-  localStorage.setItem('kmt6',JSON.stringify({tasks,presets,dlTime,dlName,planMode,startAt,startClock,startDelay,startTimestamp,defaultColorId,tlOrder,tlCollapsed,groupNames}));
+  localStorage.setItem('kmt6',JSON.stringify({tasks,presets,dlTime,dlName,planMode,startAt,startClock,startDelay,startTimestamp,deadlineTimestamp,defaultColorId,tlOrder,tlCollapsed,groupNames}));
 }
 function load(){
   try{
     const d=JSON.parse(localStorage.getItem('kmt6')||'{}');
     tasks=d.tasks||[];presets=d.presets||defPresets();
-    dlTime=d.dlTime||'18:00';dlName=d.dlName||'';
+    dlTime=isClockTime(d.dlTime)?d.dlTime:'18:00';dlName=d.dlName||'';
     planMode=d.planMode==='clock'?'clock':['start','delay'].includes(d.planMode)?'delay':'deadline';
     startAt=Number.isInteger(d.startAt)?d.startAt:null;
-    startClock=/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(d.startClock)?d.startClock:'';
+    startClock=isClockTime(d.startClock)?d.startClock:'';
     if(planMode==='clock'&&!startClock)planMode='delay';
     startDelay=Number.isInteger(d.startDelay)&&d.startDelay>=1&&d.startDelay<=1439?d.startDelay:d.startImmediately?1:5;
     startTimestamp=Number.isFinite(d.startTimestamp)?d.startTimestamp:null;
     defaultColorId=d.defaultColorId||'c5';
     tlOrder=d.tlOrder||[];tlCollapsed=d.tlCollapsed||{};
     groupNames=d.groupNames||{};
+    deadlineTimestamp=Number.isFinite(d.deadlineTimestamp)?d.deadlineTimestamp:null;
+    if(d.deadlineTimestamp===undefined&&planMode==='deadline'&&tasks.length&&tlOrder.length){
+      deadlineTimestamp=legacyDeadline();
+      save();
+    }
   }catch(e){tasks=[];presets=defPresets()}
 }
 function defPresets(){return[
@@ -217,7 +222,7 @@ function switchTab(tab,el){
   if(tab==='tl'){
     renderTimeline();
     if(tlTickInterval)clearInterval(tlTickInterval);
-    tlTickInterval=setInterval(refreshTimeline,30000);
+    tlTickInterval=setInterval(refreshTimeline,1000);
   } else if(tlTickInterval){
     clearInterval(tlTickInterval);
     tlTickInterval=null;
@@ -228,6 +233,32 @@ function switchTab(tab,el){
 // ── TIME UTILS ───────────────────────────────────────────────────
 const t2m=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
 const m2t=m=>{m=((m%1440)+1440)%1440;return`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`};
+const MINUTE=60000;
+const isClockTime=value=>typeof value==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+function clockDate(minutes,now,nextOccurrence=false){
+  const date=new Date(now);
+  const currentMinute=date.getHours()*60+date.getMinutes();
+  if(nextOccurrence&&minutes<currentMinute)date.setDate(date.getDate()+1);
+  date.setHours(0,minutes,0,0);
+  return date;
+}
+function localMinutes(timestamp){
+  const date=new Date(timestamp);
+  return date.getHours()*60+date.getMinutes();
+}
+function legacyDeadline(now=Date.now()){
+  // Older plans stored only a clock time. Approximate their previous waiting window.
+  const end=clockDate(t2m(dlTime),now,true);
+  const total=tasks.reduce((sum,task)=>sum+task.mins,0);
+  if(end-now>(total+720)*MINUTE)end.setDate(end.getDate()-1);
+  return end.getTime();
+}
+function setDeadline(time){
+  if(time!==dlTime&&deadlineTimestamp!==null){
+    deadlineTimestamp=clockDate(t2m(time),deadlineTimestamp).getTime();
+  }
+  dlTime=time;
+}
 const fmtM=m=>m<60?`${m}хв`:m%60?`${Math.floor(m/60)}г ${m%60}хв`:`${Math.floor(m/60)}год`;
 function taskWord(n){
   const n10=n%10,n100=n%100;
@@ -342,14 +373,16 @@ planModeForm.addEventListener('submit',event=>{
   if(mode!==planMode||(mode==='clock'&&clock!==startClock)||(mode==='delay'&&delay!==startDelay)){
     startAt=null;
     startTimestamp=null;
+    deadlineTimestamp=null;
   }
   planMode=mode;
-  if(mode==='deadline')dlTime=planDeadlineInput.value;
+  if(mode==='deadline')setDeadline(planDeadlineInput.value);
   if(mode==='clock')startClock=clock;
   if(mode==='delay')startDelay=delay;
   save();
   applyPlanMode();
   updateDlTimeDisplay();
+  if(tlTickInterval)renderTimeline();
   planModeDialog.close();
 });
 document.getElementById('planModeClose').addEventListener('click',()=>planModeDialog.close());
@@ -741,7 +774,8 @@ const MAX_HISTORY=5;
 function pushHistory(){
   actionHistory.push({
     tasks:JSON.parse(JSON.stringify(tasks)),
-    dlTime,dlName
+    dlTime,dlName,planMode,startClock,startDelay,startAt,startTimestamp,deadlineTimestamp,
+    tlOrder:[...tlOrder],tlCollapsed:{...tlCollapsed},groupNames:{...groupNames}
   });
   if(actionHistory.length>MAX_HISTORY) actionHistory.shift();
   updateUndoBtn();
@@ -761,7 +795,9 @@ function updateUndoBtn(){
 function undoAction(){
   if(!actionHistory.length) return;
   const snap=actionHistory.pop();
-  tasks=snap.tasks; dlTime=snap.dlTime; dlName=snap.dlName;
+  ({tasks,dlTime,dlName,planMode,startClock,startDelay,startAt,startTimestamp,deadlineTimestamp,tlOrder,tlCollapsed,groupNames}=snap);
+  applyPlanMode();
+  if(tlTickInterval)renderTimeline();
   save(); renderTaskList(); updateTotalLabel();
   updateDlTimeDisplay();
   closeDeadlineName();
@@ -779,7 +815,7 @@ function saveWithHistory(){
 // ── CLEAR EVENT ───────────────────────────────────────────────────
 function resetTimelineState(){
   groupNames={};
-  tlOrder=[];tlCollapsed={};tlSelected=null;startAt=null;startTimestamp=null;
+  tlOrder=[];tlCollapsed={};tlSelected=null;startAt=null;startTimestamp=null;deadlineTimestamp=null;
   document.querySelectorAll('.tl-name-inp').forEach(input=>{input.value=''});
 }
 
@@ -1289,23 +1325,16 @@ function buildTimeline(){
     }
   }
   if(!tasks.length){showToast('Спочатку додай завдання з назвами');return;}
+  const now=Date.now();
   if(planMode!=='deadline'){
-    const date=new Date();
-    if(planMode==='clock'){
-      const [hour,minute]=startClock.split(':').map(Number);
-      const currentMinute=date.getHours()*60+date.getMinutes();
-      date.setHours(hour,minute,0,0);
-      if(t2m(startClock)<currentMinute)date.setDate(date.getDate()+1);
-    }else{
-      date.setSeconds(0,0);
-      date.setTime(date.getTime()+startDelay*60000);
+    startTimestamp=planMode==='clock' ? clockDate(t2m(startClock),now,true).getTime() : now+startDelay*MINUTE;
+    startAt=localMinutes(startTimestamp);
+  }else{
+    deadlineTimestamp=clockDate(t2m(dlTime),now,true).getTime();
+    if(!deadlineNameForm.hidden){
+      dlName=deadlineNameInput.value.trim();
+      closeDeadlineName();
     }
-    startAt=date.getHours()*60+date.getMinutes();
-    startTimestamp=date.getTime();
-  }
-  else if(!deadlineNameForm.hidden){
-    dlName=deadlineNameInput.value.trim();
-    closeDeadlineName();
   }
   const seen=[];tasks.forEach(t=>{if(!seen.includes(t.colorId))seen.push(t.colorId)});
   tlOrder=seen;tlCollapsed={};tlSelected=null;save();
@@ -1314,13 +1343,21 @@ function buildTimeline(){
 
 // ── RENDER TIMELINE ──────────────────────────────────────────────
 let timelineShift=null;
-function refreshTimeline(){if(!timelineShift)renderTimeline();}
+let renderedStart=null, renderedElapsed=null;
+function refreshTimeline(){
+  if(timelineShift)return;
+  const now=Date.now();
+  const elapsed=renderedStart===null?Math.floor(now/MINUTE):Math.floor((now-renderedStart)/MINUTE);
+  if(tasks.length?elapsed!==renderedElapsed:renderedElapsed!==null)renderTimeline();
+}
 function nowMin(){const d=new Date();return d.getHours()*60+d.getMinutes()}
 // distance forward from a to b on a 24h wraparound clock (0..1439)
 function fwdDiff(a,b){return ((b-a)%1440+1440)%1440}
 
 function renderEmptyTimeline(message='Додай завдання, щоб побудувати таймлайн'){
   timelineShift=null;
+  renderedStart=null;
+  renderedElapsed=null;
   document.getElementById('tlStart').textContent='—';
   document.getElementById('tlEndTime').textContent='—';
   document.getElementById('tlEndName').textContent='';
@@ -1335,21 +1372,26 @@ function renderEmptyTimeline(message='Додай завдання, щоб поб
 
 function renderTimeline(){
   const shift=timelineShift?.offset??0;
-  const dlM=t2m(dlTime)+shift;
   const total=tasks.reduce((s,t)=>s+t.mins,0);
   if(!tasks.length){renderEmptyTimeline();return}
   const nowM=nowMin();
   const fromStart=planMode!=='deadline';
-  const startM=fromStart?(timelineShift?.start??plannedStart(nowM))+shift:dlM-total;
-  const endM=fromStart?startM+total:dlM;
   const endName=fromStart?'Завершення завдань':dlName;
-  const scheduled=fromStart&&startTimestamp!==null;
-  const elapsed=scheduled?Math.floor((Date.now()-startTimestamp)/60000)-shift:fwdDiff(startM,nowM);
+  const anchor=timelineShift?.anchor??(fromStart?startTimestamp:deadlineTimestamp);
+  const scheduled=anchor!==null;
+  renderedStart=scheduled?anchor+(shift-(fromStart?0:total))*MINUTE:null;
+  const startM=scheduled?localMinutes(renderedStart):fromStart?plannedStart(nowM):t2m(dlTime)-total;
+  const endM=startM+total;
+  const now=Date.now();
+  const elapsed=scheduled?Math.floor((now-renderedStart)/MINUTE):fwdDiff(startM,nowM);
+  renderedElapsed=scheduled?elapsed:Math.floor(now/MINUTE);
 
-  document.getElementById('tlStart').textContent=m2t(startM);
+  const timelineTime=minute=>scheduled?m2t(localMinutes(renderedStart+(minute-startM)*MINUTE)):m2t(minute);
+
+  document.getElementById('tlStart').textContent=timelineTime(startM);
   document.getElementById('tlStartLabel').textContent=fromStart?'Старт о':'Починати о';
   document.getElementById('tlEndLabel').textContent=fromStart?'Завершиш о':'Дедлайн';
-  document.getElementById('tlEndTime').textContent=m2t(endM);
+  document.getElementById('tlEndTime').textContent=timelineTime(endM);
   document.getElementById('tlEndName').textContent=endName;
 
   // group tasks by colorId, in tlOrder
@@ -1397,7 +1439,7 @@ function renderTimeline(){
         const toStart=scheduled?-elapsed:fwdDiff(nowM,startM);
         const sinceEnd=fwdDiff(endM,nowM);
         if(scheduled?elapsed<0:toStart<=720){
-          banner.innerHTML=`<span class="tl-now-dot"></span>Почати о ${m2t(startM)} · через ${fmtM(toStart)}`;
+          banner.innerHTML=`<span class="tl-now-dot"></span>Почати о ${timelineTime(startM)} · через ${fmtM(toStart)}`;
           banner.classList.add('show','waiting');
         } else if(scheduled||sinceEnd<=720){
           banner.innerHTML=`<span class="tl-now-dot"></span>${fromStart?'Усі завдання завершені':'Час вийшов'}`;
@@ -1427,7 +1469,7 @@ function renderTimeline(){
       const taskElapsed=showProgress?elapsed-(tStart-startM):0;
       const nextIsNow=g.tasks[idx+1]&&g.tasks[idx+1].id===activeTaskId;
       return `<div class="tl-task-row${active?' tl-now':''}${showProgress?' has-progress':''}${nextIsNow?' before-now':''}">
-        <span class="tl-task-start">${m2t(tStart)}</span>
+        <span class="tl-task-start">${timelineTime(tStart)}</span>
         <span class="tl-task-name">${escH(t.name)||'Завдання'}</span>
         <span class="tl-task-dur">${fmtM(t.mins)}</span>
         ${showProgress?`<div class="tl-task-progress">
@@ -1445,7 +1487,7 @@ function renderTimeline(){
     blk.innerHTML=`<div class="tl-inner">
       <div class="tl-top">
         <div class="tl-title-row">
-          <div class="tl-time">${m2t(gStart)}</div>
+          <div class="tl-time">${timelineTime(gStart)}</div>
           <input class="tl-name-inp" autocomplete="off" data-cid="${g.colorId}" value="${escH(groupNames[g.colorId]||'')}" placeholder="${colorName}" maxlength="24">
         </div>
         <div class="tl-dur-label">${fmtM(gTot)}</div>
@@ -1592,17 +1634,17 @@ function renderTimeline(){
 
   const cap=document.createElement('div');cap.className='tl-cap';
   const capLabel=fromStart?'Завершення':'Дедлайн';
-  cap.innerHTML=`<div><button type="button" class="tl-cap-time" aria-label="${capLabel} о ${m2t(endM)}. Утримуй, щоб посунути час" aria-expanded="${Boolean(timelineShift)}">${m2t(endM)}</button><div class="tl-cap-lbl">${capLabel}</div></div><div class="tl-cap-name">${escH(endName)}</div>`;
+  cap.innerHTML=`<div><button type="button" class="tl-cap-time" aria-label="${capLabel} о ${timelineTime(endM)}. Утримуй, щоб посунути час" aria-expanded="${Boolean(timelineShift)}">${timelineTime(endM)}</button><div class="tl-cap-lbl">${capLabel}</div></div><div class="tl-cap-name">${escH(endName)}</div>`;
   container.appendChild(cap);
-  setupTimelineShift(cap,startM-shift);
+  setupTimelineShift(cap,startM,anchor);
 }
 
-function setupTimelineShift(cap,start){
+function setupTimelineShift(cap,start,anchor){
   const time=cap.querySelector('.tl-cap-time');
   const focusControl=control=>document.querySelector(`#tlGroups ${control}`)?.focus({preventScroll:true});
   function open(){
     if(timelineShift||!time.isConnected)return;
-    timelineShift={start,offset:0};
+    timelineShift={anchor:anchor??(planMode==='deadline'?legacyDeadline():clockDate(start,Date.now(),true).getTime()),offset:0};
     renderTimeline();
     document.querySelector('#tlGroups .tl-shift')?.scrollIntoView({block:'nearest'});
     focusControl('.tl-shift-minus');
@@ -1639,14 +1681,13 @@ function setupTimelineShift(cap,start){
     const draft=timelineShift;
     timelineShift=null;
     if(commit&&draft.offset){
-      if(planMode==='deadline')dlTime=m2t(t2m(dlTime)+draft.offset);
-      else {
-        const date=new Date();
-        date.setHours(0,draft.start,0,0);
-        if(startTimestamp===null&&draft.start<nowMin())date.setDate(date.getDate()+1);
-        startTimestamp=(startTimestamp??date.getTime())+draft.offset*60000;
-        const shifted=new Date(startTimestamp);
-        startAt=shifted.getHours()*60+shifted.getMinutes();
+      const shifted=draft.anchor+draft.offset*MINUTE;
+      if(planMode==='deadline'){
+        deadlineTimestamp=shifted;
+        dlTime=m2t(localMinutes(shifted));
+      }else{
+        startTimestamp=shifted;
+        startAt=localMinutes(shifted);
         if(planMode==='clock')startClock=m2t(startAt);
       }
       save();updateDlTimeDisplay();
@@ -1733,11 +1774,10 @@ function updateDlTimeDisplay(){
 function openTimePicker(){
   const [h,m]=dlTime.split(':').map(Number);
   buildDrum('tpHours', 0, 23, h);
-  // minutes: 0,5,10,...55
-  buildDrumMins(m);
+  buildDrum('tpMins', 0, 59, m);
   // prefill manual inputs
   document.getElementById('tpHInp').value=String(h).padStart(2,'0');
-  document.getElementById('tpMInp').value=String(Math.round(m/5)*5%60).toString().padStart(2,'0');
+  document.getElementById('tpMInp').value=String(m).padStart(2,'0');
   setupManualInputs();
   document.getElementById('timePickerSheet').classList.add('open');
   document.getElementById('tpHInp').focus({preventScroll:true});
@@ -1757,34 +1797,11 @@ function buildDrum(id, min, max, selected){
     drum.scrollTop=(selected-min)*44;
     updateDrumHighlight(drum);
   });
-  drum.addEventListener('scroll',()=>{
+  drum.onscroll=()=>{
     updateDrumHighlight(drum);
-    syncManualFromDrums();
-  },{passive:true});
-}
-
-function buildDrumMins(selectedMin){
-  const drum=document.getElementById('tpMins');
-  drum.innerHTML='';
-  const steps=[0,5,10,15,20,25,30,35,40,45,50,55];
-  steps.forEach(v=>{
-    const item=document.createElement('div');
-    item.className='tp-item';
-    item.textContent=String(v).padStart(2,'0');
-    item.dataset.val=v;
-    drum.appendChild(item);
-  });
-  // find closest step
-  const closest=steps.reduce((a,b)=>Math.abs(b-selectedMin)<Math.abs(a-selectedMin)?b:a,0);
-  const idx=steps.indexOf(closest);
-  requestAnimationFrame(()=>{
-    drum.scrollTop=idx*44;
-    updateDrumHighlight(drum);
-  });
-  drum.addEventListener('scroll',()=>{
-    updateDrumHighlight(drum);
-    syncManualFromDrums();
-  },{passive:true});
+    const input=document.getElementById(id==='tpHours'?'tpHInp':'tpMInp');
+    input.value=String(getSelectedVal(id)).padStart(2,'0');
+  };
 }
 
 function updateDrumHighlight(drum){
@@ -1820,13 +1837,6 @@ function scrollDrumTo(drumId, val){
   }
 }
 
-function syncManualFromDrums(){
-  const h=getSelectedVal('tpHours');
-  const m=getSelectedVal('tpMins');
-  document.getElementById('tpHInp').value=String(h).padStart(2,'0');
-  document.getElementById('tpMInp').value=String(m).padStart(2,'0');
-}
-
 function setupManualInputs(){
   const hInp=document.getElementById('tpHInp');
   const mInp=document.getElementById('tpMInp');
@@ -1849,30 +1859,31 @@ function setupManualInputs(){
   };
   hInp.onfocus=()=>hInp.select();
 
-  // minutes: snap to nearest 5
-  const snapMinutes=()=>Math.round(Math.min(59,Math.max(0,parseInt(mInp.value)||0))/5)*5%60;
+  const readMinutes=()=>Math.min(59,parseInt(mInp.value)||0);
   mInp.oninput=()=>{
     mInp.value=mInp.value.replace(/\D/g,'').slice(-2);
-    if(mInp.value.length===2)scrollDrumTo('tpMins',snapMinutes());
+    if(mInp.value.length===2)scrollDrumTo('tpMins',readMinutes());
   };
   mInp.onblur=()=>{
-    const minutes=snapMinutes();
+    const minutes=readMinutes();
     mInp.value=String(minutes).padStart(2,'0');
     scrollDrumTo('tpMins',minutes);
   };
   mInp.onkeydown=event=>{
     if(event.key!=='Enter'||event.isComposing)return;
     event.preventDefault();
-    confirmTimePicker(snapMinutes());
+    confirmTimePicker();
   };
   mInp.onfocus=()=>mInp.select();
 }
 
-function confirmTimePicker(m=getSelectedVal('tpMins')){
-  const h=getSelectedVal('tpHours');
-  dlTime=`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+function confirmTimePicker(){
+  const h=Math.min(23,parseInt(document.getElementById('tpHInp').value)||0);
+  const m=Math.min(59,parseInt(document.getElementById('tpMInp').value)||0);
+  setDeadline(m2t(h*60+m));
   save();updateDlTimeDisplay();
   closeTimePicker();
+  if(tlTickInterval)renderTimeline();
   document.getElementById('dlTimeBtn').focus({preventScroll:true});
 }
 
@@ -1897,10 +1908,15 @@ function deletePresetWithUndo(p){
 }
 function exportJSON(){
   const data={
-    version:1,
-    event:{ name:dlName, time:dlTime },
-    tasks:JSON.parse(JSON.stringify(tasks)),
-    presets:JSON.parse(JSON.stringify(presets)),
+    format:'timeplanner-backup',
+    appId:'timeplanner',
+    formatVersion:2,
+    exportedAt:new Date().toISOString(),
+    data:{
+      event:{name:dlName,time:dlTime},
+      schedule:{planMode,startClock,startDelay,startTimestamp,deadlineTimestamp,tlOrder},
+      tasks,presets,
+    },
   };
   const json=JSON.stringify(data,null,2);
   const blob=new Blob([json],{type:'application/json'});
@@ -1925,18 +1941,39 @@ function importJSON(e){
   const reader=new FileReader();
   reader.onload=ev=>{
     try{
-      const data=JSON.parse(ev.target.result);
-      if(!data.version||!data.tasks){showToast('Невірний формат файлу');return}
-      pushHistory();
-      if(data.event){
-        dlName=data.event.name||'';
-        dlTime=data.event.time||'18:00';
+      const backup=JSON.parse(ev.target.result);
+      const modern=backup?.format==='timeplanner-backup'&&backup.appId==='timeplanner'&&backup.formatVersion===2;
+      const legacy=backup?.version===1&&backup.format===undefined;
+      const data=modern?backup.data:legacy?backup:null;
+      const schedule=modern?data?.schedule:null;
+      const taskList=list=>Array.isArray(list)&&list.every(task=>task&&typeof task==='object');
+      if(!taskList(data?.tasks)||data.presets!=null&&(!Array.isArray(data.presets)||
+        !data.presets.every(preset=>typeof preset?.name==='string'&&taskList(preset.tasks??[])))||
+        modern&&(!['deadline','clock','delay'].includes(schedule?.planMode)||!isClockTime(data.event?.time)||
+        schedule.planMode==='clock'&&!isClockTime(schedule.startClock)||
+        !Number.isInteger(schedule.startDelay)||schedule.startDelay<1||schedule.startDelay>1439||
+        !Array.isArray(schedule.tlOrder)||!schedule.tlOrder.every(color=>typeof color==='string')||
+        [schedule.startTimestamp,schedule.deadlineTimestamp].some(value=>value!==null&&
+          (!Number.isFinite(value)||!Number.isFinite(new Date(value).getTime()))))){
+        showToast('Невірний формат файлу');return;
       }
+      pushHistory();
+      timelineShift=null;
+      resetTimelineState();
+      dlName=typeof data.event?.name==='string'?data.event.name:'';
+      dlTime=isClockTime(data.event?.time)?data.event.time:'18:00';
+      planMode=schedule?.planMode??'deadline';
+      startClock=isClockTime(schedule?.startClock)?schedule.startClock:'';
+      startDelay=schedule?.startDelay??5;
+      startTimestamp=schedule?.startTimestamp??null;
+      startAt=startTimestamp===null?null:localMinutes(startTimestamp);
+      deadlineTimestamp=schedule?.deadlineTimestamp??null;
+      tlOrder=schedule?.tlOrder??[];
       tasks=data.tasks.map(t=>({
         id:uid(),
-        name:t.name||'',
-        mins:t.mins||15,
-        colorId:t.colorId||'c5',
+        name:typeof t.name==='string'?t.name:'',
+        mins:Number.isInteger(t.mins)&&t.mins>0?t.mins:15,
+        colorId:typeof t.colorId==='string'?t.colorId:'c5',
       }));
       if(data.presets&&Array.isArray(data.presets)){
         // merge: add presets that don't exist by name
@@ -1946,7 +1983,8 @@ function importJSON(e){
           }
         });
       }
-      save();renderTaskList();updateDlTimeDisplay();
+      save();renderTaskList();applyPlanMode();updateDlTimeDisplay();
+      if(tlTickInterval)renderTimeline();
       closeDeadlineName();
       updateUndoBtn();
       showToast(`Імпортовано: ${dlName||'подія'}`);
