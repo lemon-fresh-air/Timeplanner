@@ -18,11 +18,36 @@ const output = template
 <meta name="theme-color" content="#F2F1ED">
 <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">`)
   .replace('{{PWA_SW_REGISTRATION}}', `
+<aside id="app-update" hidden>
+  <span role="status">Доступне оновлення Timeplanner</span>
+  <button type="button" id="app-update-reload">Оновити</button>
+</aside>
 <script>
 if ('serviceWorker' in navigator) {
+  const serviceWorker = navigator.serviceWorker;
+  let hadController = Boolean(serviceWorker.controller);
+  let registration;
+  let lastCheck = 0;
+
+  function checkForUpdate() {
+    if (!registration || Date.now() - lastCheck < 30000) return;
+    lastCheck = Date.now();
+    registration.update().catch(() => {});
+  }
+
+  serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) document.getElementById('app-update').hidden = false;
+    hadController = true;
+  });
+  document.getElementById('app-update-reload').addEventListener('click', () => location.reload());
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
-      .then((registration) => registration.update());
+    serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then(result => { registration = result; checkForUpdate(); })
+      .catch(() => {});
+  });
+  window.addEventListener('focus', checkForUpdate);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkForUpdate();
   });
 }
 </script>

@@ -452,3 +452,25 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .undo-btn:active{background:rgba(255,255,255,.28)}
 
 @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+.plan-mode-switch{padding:3px;gap:3px;cursor:default}
+.plan-mode-switch button{flex:1;min-height:44px;border:0;border-radius:var(--r-xs);background:transparent;color:var(--text2);font:600 14px var(--font);cursor:pointer}
+.plan-mode-switch button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.duration-button{min-height:44px;min-width:68px;padding:0 8px;border:0;border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:600 14px var(--font);font-variant-numeric:tabular-nums;cursor:pointer}
+.dur-wrap[hidden],#newColorPill[hidden]{display:none}
+.add-task-row{display:flex;align-items:center;gap:8px}
+.add-task-row .add-task-btn{flex:0 1 auto;width:auto;min-height:44px}
+.preset-shortcut{color:var(--text2);font-weight:500}
+.tl-now-banner.show{margin:8px 0 12px;padding:12px 14px;border-radius:var(--r-sm);background:var(--surface2);color:var(--text);font-size:17px}
+.tl-block{background:var(--surface);border-inline-start:4px solid var(--group-color)}
+.tl-time,.tl-name-inp,.tl-block.collapsed .tl-name-inp,.tl-block.collapsed .tl-time{font-size:18px;color:var(--text)}
+.tl-name-inp::placeholder,.tl-dur-label,.tl-summary-text,.tl-task-start,.tl-task-dur,.tl-toggle{color:var(--text2)}
+.tl-task-row{color:var(--text);border-color:var(--border)}
+.tl-task-row.tl-now,.tl-toggle,.tl-act{background:var(--surface2);color:var(--text)}
+.tl-task-row.tl-now .tl-task-start{color:var(--text)}
+.tl-task-name{white-space:normal;overflow-wrap:anywhere}
+.tl-task-start,.tl-time{font-variant-numeric:tabular-nums}
+.tl-task-start{min-width:50px}
+#app-update{padding:8px 16px;background:var(--surface2);color:var(--text);font-size:14px}
+#app-update button{min-height:44px;margin-inline-start:8px;padding:0 12px;border:0;border-radius:var(--r-xs);background:var(--text);color:var(--bg);font:inherit;cursor:pointer}
+.app-version{padding:8px 12px;color:var(--text2);font-size:12px}

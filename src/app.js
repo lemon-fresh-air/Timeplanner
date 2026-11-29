@@ -127,17 +127,15 @@ function setPlanMode(mode){
   planMode=mode==='start'?'start':'deadline';
   save();applyPlanMode();
 }
-function togglePlanMode(){
-  setPlanMode(planMode==='deadline'?'start':'deadline');
-}
 function setStartImmediately(checked){
   startImmediately=checked;
   save();updateStartModePreview();
 }
 function applyPlanMode(){
   const starting=planMode==='start';
-  document.getElementById('modeToggleEmoji').textContent=starting?'🚀':'⏰';
-  document.getElementById('modeToggleText').textContent=starting?'Почати зараз':'Зробити до події';
+  document.querySelectorAll('.plan-mode-switch button').forEach(button=>{
+    button.setAttribute('aria-pressed', String(button.dataset.mode===planMode));
+  });
   document.getElementById('deadlineCard').hidden=starting;
   document.getElementById('startCard').hidden=!starting;
   document.getElementById('startNowCheck').checked=startImmediately;
@@ -402,6 +400,7 @@ let colorSheetMode=''; // 'bulk' | 'default' | taskId
 
 function openColorSheet(mode){
   colorSheetMode=mode;
+  document.getElementById('newColorPill').hidden=mode==='default';
   const title=mode==='bulk'?'Колір для вибраних':mode==='default'?'Колір нових задач':'Колір задачі';
   document.getElementById('sheetTitle').textContent=title;
   const grid=document.getElementById('colorGrid');
@@ -705,6 +704,7 @@ function makeTaskRow(t,i){
       inp.value=t.name;
       const dv=dur.querySelector('.dur-val');
       if(dv) dv.value=mins;
+      refreshDuration();
       save();updateTotalLabel();autoResize();
       removeDurHint();
     }
@@ -808,12 +808,30 @@ function makeTaskRow(t,i){
   // duration wrapper (for hint positioning)
   const durWrapContainer=document.createElement('div');
   durWrapContainer.style.cssText='position:relative;flex-shrink:0';
-  const dur=makeDurWrap(t,'mins',()=>{save();updateTotalLabel();});
-  durWrapContainer.appendChild(dur);
-
-  // delete
-  const del=document.createElement('button');del.className='task-del';del.textContent='✕';
-  del.addEventListener('click',e=>{e.stopPropagation();deleteTasksWithUndo([t.id]);});
+  const durationButton=document.createElement('button');
+  durationButton.type='button';
+  durationButton.className='duration-button';
+  const refreshDuration=()=>{durationButton.textContent=fmtM(t.mins);};
+  refreshDuration();
+  const dur=makeDurWrap(t,'mins',()=>{refreshDuration();save();updateTotalLabel();});
+  const durationInput=dur.querySelector('input');
+  durationInput.addEventListener('keydown',event=>{
+    if(event.key==='Enter')durationButton.focus();
+  });
+  dur.hidden=true;
+  durationButton.addEventListener('click',event=>{
+    event.stopPropagation();
+    if(selMode)return;
+    dur.hidden=false;
+    durationInput.focus();
+    durationButton.hidden=true;
+  });
+  durWrapContainer.addEventListener('focusout',event=>{
+    if(durWrapContainer.contains(event.relatedTarget))return;
+    dur.hidden=true;
+    durationButton.hidden=false;
+  });
+  durWrapContainer.append(durationButton,dur);
 
   // drag handle (selection mode only)
   const dragHandle=document.createElement('div');dragHandle.className='task-drag-handle';dragHandle.textContent='⠿';
@@ -895,7 +913,7 @@ function makeTaskRow(t,i){
     if(selMode) toggleSelect(t.id);
   });
 
-  row.append(left,nameWrapRef,durWrapContainer,dragHandle,del);
+  row.append(left,nameWrapRef,durWrapContainer,dragHandle);
   return row;
 }
 
@@ -1159,7 +1177,7 @@ function renderTimeline(){
         const toStart=fwdDiff(nowM,startM);
         const sinceEnd=fwdDiff(endM,nowM);
         if(toStart<=720){
-          banner.innerHTML=`<span class="tl-now-dot"></span>До початку: ${fmtM(toStart)}`;
+          banner.innerHTML=`<span class="tl-now-dot"></span>Почати о ${m2t(startM)} · через ${fmtM(toStart)}`;
           banner.classList.add('show','waiting');
         } else if(sinceEnd<=720){
           banner.innerHTML=`<span class="tl-now-dot"></span>${planMode==='start'?'Усі задачі завершені':'Час вийшов'}`;
@@ -1196,7 +1214,7 @@ function renderTimeline(){
     const blk=document.createElement('div');
     blk.className='tl-block'+(isCol?' collapsed':'')+(tlSelected===g.colorId?' sel':'');
     blk.dataset.cid=g.colorId;
-    blk.style.background=g.hex;
+    blk.style.setProperty('--group-color',g.hex);
     blk.innerHTML=`<div class="tl-inner">
       <div class="tl-top">
         <div>
@@ -1207,8 +1225,8 @@ function renderTimeline(){
           <div class="tl-dur-label">${fmtM(gTot)}</div>
         </div>
         <div class="tl-actions">
-          <button class="tl-act tl-drag">⠿</button>
-          <button class="tl-act tl-del">✕</button>
+          <button class="tl-act tl-drag" aria-label="Перемістити групу">⠿</button>
+          <button class="tl-act tl-del" aria-label="Видалити групу">✕</button>
         </div>
       </div>
       <div class="tl-tasks-wrap"><div class="tl-tasks-inner" style="max-height:${tasksMaxH}px"><div class="tl-tasks">${subList}</div></div></div>

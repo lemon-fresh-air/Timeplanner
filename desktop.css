@@ -1,0 +1,54 @@
+/* Desktop-only presentation, embedded into timeplanner-desktop.html. */
+html,body{overflow:auto}
+.app{max-width:none;min-height:100dvh;height:100dvh;padding:0 clamp(20px,3vw,56px)}
+.desktop-heading{display:flex;align-items:baseline;gap:18px;padding:27px 16px 7px}
+.desktop-heading h1{font-size:clamp(26px,2.2vw,38px);line-height:1.1;letter-spacing:-.045em;font-weight:800}
+.desktop-heading span{color:var(--text2);font-size:14px}
+.tabs{margin:12px 0 20px;padding:5px;max-width:440px}
+.tab:hover,.menu-btn:hover,.dd-item:hover,.add-task-btn:hover,.preset-item:hover{background:var(--border);color:var(--text)}
+.task-row:hover{background:var(--surface2)}
+.task-row.selected:hover{background:color-mix(in srgb,var(--task-color,#D4A017) 10%,var(--surface2))}
+.task-del:hover,.preset-del:hover{background:#FFE5E5;color:#D63031}
+.dur-btn:hover,.dl-time-btn:hover,.new-color-pill:hover,.tl-toggle:hover{background:var(--border)}
+.build-btn:hover{opacity:.84}
+:focus-visible{outline:2px solid #2D9E6B!important;outline-offset:2px}
+.scroll-area{padding:0 0 24px;scrollbar-width:thin}
+.scroll-area::-webkit-scrollbar{display:block;width:9px}
+.scroll-area::-webkit-scrollbar-thumb{background:var(--border);border-radius:9px}
+.panel{min-width:0}
+.panel-title{display:none}
+.sheet-overlay{align-items:center;justify-content:center;padding:24px}
+.sheet{width:min(100%,510px);max-height:calc(100dvh - 48px);overflow-y:auto;border-radius:20px;padding:24px 26px 28px;transform:translateY(18px) scale(.97);box-shadow:0 24px 80px rgba(0,0,0,.22)}
+.sheet-overlay.open .sheet{transform:none}
+.sheet-handle{display:none}
+#presetsSheet .sheet,#presetEditSheet .sheet{max-height:calc(100dvh - 48px)!important}
+.color-option{width:calc(20% - 10px)}
+.toast,.undo-toast{bottom:32px}
+@media (min-width:900px){
+  .scroll-area{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:clamp(20px,2.5vw,44px);overflow:hidden;align-items:stretch}
+  .panel,.panel.active{display:block;overflow-y:auto;min-height:0;min-width:0;padding:0 8px 20px;scrollbar-width:thin}
+  .panel::-webkit-scrollbar{width:8px}
+  .panel::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px}
+  .panel-title{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);font-weight:800;margin:0 0 12px 3px}
+  .plan-mode-switch,.start-card{margin-left:0;margin-right:0;width:100%}
+  .dl-card{margin-left:0;margin-right:0}
+  .build-sticky{padding-bottom:10px}
+  .tl-header{position:sticky;top:0;z-index:10;border:1px solid var(--border)}
+  .tl-block:hover{box-shadow:0 3px 18px rgba(0,0,0,.13)}
+  .tl-block:hover .tl-actions{opacity:1;pointer-events:all}
+  .tl-name-inp{max-width:min(24vw,360px)}
+  .tl-tasks{gap:0}
+  .tl-task-row{font-size:17px}
+}
+@media (max-width:899px){
+  .app{height:100dvh;padding:0 14px}
+  .desktop-heading{padding:17px 16px 2px}
+  .desktop-heading h1{font-size:24px}
+  .desktop-heading span{display:none}
+  .tabs{max-width:none}
+}
+
+@media (min-width:900px){
+  .tabs{align-self:flex-end;margin:0 0 8px;padding:0}
+  .tabs .tab{display:none}
+}

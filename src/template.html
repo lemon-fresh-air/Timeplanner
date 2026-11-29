@@ -2,12 +2,13 @@
 <html lang="uk">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Коли мені треба</title>{{PWA_HEAD}}
 <style>{{STYLES}}</style>
 </head>
 <body>
 <div class="app">
+{{PWA_SW_REGISTRATION}}
 
 <!-- TOP BAR -->
 <!-- TABS + MENU -->
@@ -17,9 +18,11 @@
   <div style="position:relative;flex-shrink:0;display:flex;align-items:center;padding:0 4px">
     <button class="menu-btn" id="menuBtn" onclick="toggleMenu()">⋯</button>
     <div class="dropdown" id="dropdown">
+      <div class="app-version">Версія 0.10</div>
       <button class="dd-item" onclick="toggleTheme()"><span>🌙</span> Темна тема</button>
       <button class="dd-item" onclick="toggleNumbering()"><span>🔢</span> Нумерація задач<span id="ddNumCheck" class="dd-check"></span></button>
       <button class="dd-item" onclick="openPresets('manage')"><span>📋</span> Пресети</button>
+      <button class="dd-item" onclick="closeMenu();openColorSheet('default')">Колір нових задач</button>
       <button class="dd-item" onclick="sortByColor()"><span>🎨</span> Сортувати по кольору</button>
       <button class="dd-item" id="ddUndo" onclick="undoAction();closeMenu()" style="display:none"><span>↩</span><span id="ddUndoText"> Скасувати дію</span></button>
       <button class="dd-item" onclick="exportJSON()"><span>⬆</span> Експорт JSON</button>
@@ -36,11 +39,10 @@
   <!-- PLAN PANEL -->
   <div class="panel active" id="panel-plan">
 
-    <button class="plan-mode-switch" id="modeToggle" onclick="togglePlanMode()" aria-label="Змінити режим планування">
-      <span class="plan-mode-emoji" id="modeToggleEmoji">⏰</span>
-      <span id="modeToggleText">Зробити до події</span>
-      <span class="plan-mode-arrow">⇄</span>
-    </button>
+    <div class="plan-mode-switch" role="group" aria-label="Режим планування">
+      <button data-mode="deadline" onclick="setPlanMode('deadline')">До події</button>
+      <button data-mode="start" onclick="setPlanMode('start')">Від старту</button>
+    </div>
 
     <!-- Deadline -->
     <div class="dl-card" id="deadlineCard">
@@ -80,20 +82,10 @@
       <div class="task-list-inner" id="taskListInner"></div>
 
       <!-- Add task -->
-      <div class="add-task-row" style="display:flex;gap:0;border-top:1px solid var(--border)">
-        <button class="add-task-btn" style="border-right:1px solid var(--border)" onclick="addTask()">＋ Задача</button>
-        <button class="add-task-btn" style="color:var(--text2)" onclick="openPresets('pick')">＋ З пресету</button>
+      <div class="add-task-row">
+        <button class="add-task-btn" onclick="addTask()">＋ Задача</button>
+        <button class="add-task-btn preset-shortcut" onclick="openPresets('pick')">З пресету</button>
       </div>
-
-      <!-- Default color row -->
-      <div class="color-row-wrap" style="border-top:1px solid var(--border);padding:10px 16px;display:flex;align-items:center;gap:8px">
-        <span style="font-size:12px;font-weight:600;color:var(--text3)">Колір нових:</span>
-        <button class="new-color-pill" id="newColorPill" onclick="openColorSheet('default')">
-          <div class="new-dot" id="newColorDot"></div>
-          <span id="newColorName"></span>
-        </button>
-      </div>
-
     </div>
 
     <div class="build-sticky">
@@ -108,7 +100,6 @@
       <div>
         <div class="tl-hl" id="tlStartLabel">Починати о</div>
         <div class="tl-start-time" id="tlStart">—</div>
-        <div class="tl-now-banner" id="tlNowBanner"></div>
       </div>
       <div style="text-align:right">
         <div class="tl-hl" id="tlEndLabel">Дедлайн</div>
@@ -116,6 +107,7 @@
         <div class="tl-end-name" id="tlEndName">—</div>
       </div>
     </div>
+    <div class="tl-now-banner" id="tlNowBanner"></div>
     <div id="tlGroups"></div>
   </div>
 
@@ -160,6 +152,9 @@
     <div class="sheet-handle"></div>
     <div class="sheet-title" id="sheetTitle">Колір</div>
     <div class="color-grid" id="colorGrid"></div>
+    <button class="add-task-btn" id="newColorPill" onclick="openColorSheet('default')">
+      Колір нових задач · <span id="newColorName"></span><span id="newColorDot" class="new-dot"></span>
+    </button>
   </div>
 </div>
 
@@ -201,5 +196,5 @@
 </div>
 
 <script>{{SCRIPT}}</script>
-{{PWA_SW_REGISTRATION}}</body>
+</body>
 </html>

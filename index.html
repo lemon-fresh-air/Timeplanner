@@ -2,7 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Коли мені треба</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#F2F1ED">
@@ -461,10 +461,67 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .undo-btn:active{background:rgba(255,255,255,.28)}
 
 @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+.plan-mode-switch{padding:3px;gap:3px;cursor:default}
+.plan-mode-switch button{flex:1;min-height:44px;border:0;border-radius:var(--r-xs);background:transparent;color:var(--text2);font:600 14px var(--font);cursor:pointer}
+.plan-mode-switch button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.duration-button{min-height:44px;min-width:68px;padding:0 8px;border:0;border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:600 14px var(--font);font-variant-numeric:tabular-nums;cursor:pointer}
+.dur-wrap[hidden],#newColorPill[hidden]{display:none}
+.add-task-row{display:flex;align-items:center;gap:8px}
+.add-task-row .add-task-btn{flex:0 1 auto;width:auto;min-height:44px}
+.preset-shortcut{color:var(--text2);font-weight:500}
+.tl-now-banner.show{margin:8px 0 12px;padding:12px 14px;border-radius:var(--r-sm);background:var(--surface2);color:var(--text);font-size:17px}
+.tl-block{background:var(--surface);border-inline-start:4px solid var(--group-color)}
+.tl-time,.tl-name-inp,.tl-block.collapsed .tl-name-inp,.tl-block.collapsed .tl-time{font-size:18px;color:var(--text)}
+.tl-name-inp::placeholder,.tl-dur-label,.tl-summary-text,.tl-task-start,.tl-task-dur,.tl-toggle{color:var(--text2)}
+.tl-task-row{color:var(--text);border-color:var(--border)}
+.tl-task-row.tl-now,.tl-toggle,.tl-act{background:var(--surface2);color:var(--text)}
+.tl-task-row.tl-now .tl-task-start{color:var(--text)}
+.tl-task-name{white-space:normal;overflow-wrap:anywhere}
+.tl-task-start,.tl-time{font-variant-numeric:tabular-nums}
+.tl-task-start{min-width:50px}
+#app-update{padding:8px 16px;background:var(--surface2);color:var(--text);font-size:14px}
+#app-update button{min-height:44px;margin-inline-start:8px;padding:0 12px;border:0;border-radius:var(--r-xs);background:var(--text);color:var(--bg);font:inherit;cursor:pointer}
+.app-version{padding:8px 12px;color:var(--text2);font-size:12px}
 </style>
 </head>
 <body>
 <div class="app">
+
+<aside id="app-update" hidden>
+  <span role="status">Доступне оновлення Timeplanner</span>
+  <button type="button" id="app-update-reload">Оновити</button>
+</aside>
+<script>
+if ('serviceWorker' in navigator) {
+  const serviceWorker = navigator.serviceWorker;
+  let hadController = Boolean(serviceWorker.controller);
+  let registration;
+  let lastCheck = 0;
+
+  function checkForUpdate() {
+    if (!registration || Date.now() - lastCheck < 30000) return;
+    lastCheck = Date.now();
+    registration.update().catch(() => {});
+  }
+
+  serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) document.getElementById('app-update').hidden = false;
+    hadController = true;
+  });
+  document.getElementById('app-update-reload').addEventListener('click', () => location.reload());
+  window.addEventListener('load', () => {
+    serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then(result => { registration = result; checkForUpdate(); })
+      .catch(() => {});
+  });
+  window.addEventListener('focus', checkForUpdate);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkForUpdate();
+  });
+}
+</script>
+
 
 <!-- TOP BAR -->
 <!-- TABS + MENU -->
@@ -474,9 +531,11 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
   <div style="position:relative;flex-shrink:0;display:flex;align-items:center;padding:0 4px">
     <button class="menu-btn" id="menuBtn" onclick="toggleMenu()">⋯</button>
     <div class="dropdown" id="dropdown">
+      <div class="app-version">Версія 0.10</div>
       <button class="dd-item" onclick="toggleTheme()"><span>🌙</span> Темна тема</button>
       <button class="dd-item" onclick="toggleNumbering()"><span>🔢</span> Нумерація задач<span id="ddNumCheck" class="dd-check"></span></button>
       <button class="dd-item" onclick="openPresets('manage')"><span>📋</span> Пресети</button>
+      <button class="dd-item" onclick="closeMenu();openColorSheet('default')">Колір нових задач</button>
       <button class="dd-item" onclick="sortByColor()"><span>🎨</span> Сортувати по кольору</button>
       <button class="dd-item" id="ddUndo" onclick="undoAction();closeMenu()" style="display:none"><span>↩</span><span id="ddUndoText"> Скасувати дію</span></button>
       <button class="dd-item" onclick="exportJSON()"><span>⬆</span> Експорт JSON</button>
@@ -493,11 +552,10 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
   <!-- PLAN PANEL -->
   <div class="panel active" id="panel-plan">
 
-    <button class="plan-mode-switch" id="modeToggle" onclick="togglePlanMode()" aria-label="Змінити режим планування">
-      <span class="plan-mode-emoji" id="modeToggleEmoji">⏰</span>
-      <span id="modeToggleText">Зробити до події</span>
-      <span class="plan-mode-arrow">⇄</span>
-    </button>
+    <div class="plan-mode-switch" role="group" aria-label="Режим планування">
+      <button data-mode="deadline" onclick="setPlanMode('deadline')">До події</button>
+      <button data-mode="start" onclick="setPlanMode('start')">Від старту</button>
+    </div>
 
     <!-- Deadline -->
     <div class="dl-card" id="deadlineCard">
@@ -537,20 +595,10 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
       <div class="task-list-inner" id="taskListInner"></div>
 
       <!-- Add task -->
-      <div class="add-task-row" style="display:flex;gap:0;border-top:1px solid var(--border)">
-        <button class="add-task-btn" style="border-right:1px solid var(--border)" onclick="addTask()">＋ Задача</button>
-        <button class="add-task-btn" style="color:var(--text2)" onclick="openPresets('pick')">＋ З пресету</button>
+      <div class="add-task-row">
+        <button class="add-task-btn" onclick="addTask()">＋ Задача</button>
+        <button class="add-task-btn preset-shortcut" onclick="openPresets('pick')">З пресету</button>
       </div>
-
-      <!-- Default color row -->
-      <div class="color-row-wrap" style="border-top:1px solid var(--border);padding:10px 16px;display:flex;align-items:center;gap:8px">
-        <span style="font-size:12px;font-weight:600;color:var(--text3)">Колір нових:</span>
-        <button class="new-color-pill" id="newColorPill" onclick="openColorSheet('default')">
-          <div class="new-dot" id="newColorDot"></div>
-          <span id="newColorName"></span>
-        </button>
-      </div>
-
     </div>
 
     <div class="build-sticky">
@@ -565,7 +613,6 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
       <div>
         <div class="tl-hl" id="tlStartLabel">Починати о</div>
         <div class="tl-start-time" id="tlStart">—</div>
-        <div class="tl-now-banner" id="tlNowBanner"></div>
       </div>
       <div style="text-align:right">
         <div class="tl-hl" id="tlEndLabel">Дедлайн</div>
@@ -573,6 +620,7 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
         <div class="tl-end-name" id="tlEndName">—</div>
       </div>
     </div>
+    <div class="tl-now-banner" id="tlNowBanner"></div>
     <div id="tlGroups"></div>
   </div>
 
@@ -617,6 +665,9 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
     <div class="sheet-handle"></div>
     <div class="sheet-title" id="sheetTitle">Колір</div>
     <div class="color-grid" id="colorGrid"></div>
+    <button class="add-task-btn" id="newColorPill" onclick="openColorSheet('default')">
+      Колір нових задач · <span id="newColorName"></span><span id="newColorDot" class="new-dot"></span>
+    </button>
   </div>
 </div>
 
@@ -786,17 +837,15 @@ function setPlanMode(mode){
   planMode=mode==='start'?'start':'deadline';
   save();applyPlanMode();
 }
-function togglePlanMode(){
-  setPlanMode(planMode==='deadline'?'start':'deadline');
-}
 function setStartImmediately(checked){
   startImmediately=checked;
   save();updateStartModePreview();
 }
 function applyPlanMode(){
   const starting=planMode==='start';
-  document.getElementById('modeToggleEmoji').textContent=starting?'🚀':'⏰';
-  document.getElementById('modeToggleText').textContent=starting?'Почати зараз':'Зробити до події';
+  document.querySelectorAll('.plan-mode-switch button').forEach(button=>{
+    button.setAttribute('aria-pressed', String(button.dataset.mode===planMode));
+  });
   document.getElementById('deadlineCard').hidden=starting;
   document.getElementById('startCard').hidden=!starting;
   document.getElementById('startNowCheck').checked=startImmediately;
@@ -1061,6 +1110,7 @@ let colorSheetMode=''; // 'bulk' | 'default' | taskId
 
 function openColorSheet(mode){
   colorSheetMode=mode;
+  document.getElementById('newColorPill').hidden=mode==='default';
   const title=mode==='bulk'?'Колір для вибраних':mode==='default'?'Колір нових задач':'Колір задачі';
   document.getElementById('sheetTitle').textContent=title;
   const grid=document.getElementById('colorGrid');
@@ -1364,6 +1414,7 @@ function makeTaskRow(t,i){
       inp.value=t.name;
       const dv=dur.querySelector('.dur-val');
       if(dv) dv.value=mins;
+      refreshDuration();
       save();updateTotalLabel();autoResize();
       removeDurHint();
     }
@@ -1467,12 +1518,30 @@ function makeTaskRow(t,i){
   // duration wrapper (for hint positioning)
   const durWrapContainer=document.createElement('div');
   durWrapContainer.style.cssText='position:relative;flex-shrink:0';
-  const dur=makeDurWrap(t,'mins',()=>{save();updateTotalLabel();});
-  durWrapContainer.appendChild(dur);
-
-  // delete
-  const del=document.createElement('button');del.className='task-del';del.textContent='✕';
-  del.addEventListener('click',e=>{e.stopPropagation();deleteTasksWithUndo([t.id]);});
+  const durationButton=document.createElement('button');
+  durationButton.type='button';
+  durationButton.className='duration-button';
+  const refreshDuration=()=>{durationButton.textContent=fmtM(t.mins);};
+  refreshDuration();
+  const dur=makeDurWrap(t,'mins',()=>{refreshDuration();save();updateTotalLabel();});
+  const durationInput=dur.querySelector('input');
+  durationInput.addEventListener('keydown',event=>{
+    if(event.key==='Enter')durationButton.focus();
+  });
+  dur.hidden=true;
+  durationButton.addEventListener('click',event=>{
+    event.stopPropagation();
+    if(selMode)return;
+    dur.hidden=false;
+    durationInput.focus();
+    durationButton.hidden=true;
+  });
+  durWrapContainer.addEventListener('focusout',event=>{
+    if(durWrapContainer.contains(event.relatedTarget))return;
+    dur.hidden=true;
+    durationButton.hidden=false;
+  });
+  durWrapContainer.append(durationButton,dur);
 
   // drag handle (selection mode only)
   const dragHandle=document.createElement('div');dragHandle.className='task-drag-handle';dragHandle.textContent='⠿';
@@ -1554,7 +1623,7 @@ function makeTaskRow(t,i){
     if(selMode) toggleSelect(t.id);
   });
 
-  row.append(left,nameWrapRef,durWrapContainer,dragHandle,del);
+  row.append(left,nameWrapRef,durWrapContainer,dragHandle);
   return row;
 }
 
@@ -1818,7 +1887,7 @@ function renderTimeline(){
         const toStart=fwdDiff(nowM,startM);
         const sinceEnd=fwdDiff(endM,nowM);
         if(toStart<=720){
-          banner.innerHTML=`<span class="tl-now-dot"></span>До початку: ${fmtM(toStart)}`;
+          banner.innerHTML=`<span class="tl-now-dot"></span>Почати о ${m2t(startM)} · через ${fmtM(toStart)}`;
           banner.classList.add('show','waiting');
         } else if(sinceEnd<=720){
           banner.innerHTML=`<span class="tl-now-dot"></span>${planMode==='start'?'Усі задачі завершені':'Час вийшов'}`;
@@ -1855,7 +1924,7 @@ function renderTimeline(){
     const blk=document.createElement('div');
     blk.className='tl-block'+(isCol?' collapsed':'')+(tlSelected===g.colorId?' sel':'');
     blk.dataset.cid=g.colorId;
-    blk.style.background=g.hex;
+    blk.style.setProperty('--group-color',g.hex);
     blk.innerHTML=`<div class="tl-inner">
       <div class="tl-top">
         <div>
@@ -1866,8 +1935,8 @@ function renderTimeline(){
           <div class="tl-dur-label">${fmtM(gTot)}</div>
         </div>
         <div class="tl-actions">
-          <button class="tl-act tl-drag">⠿</button>
-          <button class="tl-act tl-del">✕</button>
+          <button class="tl-act tl-drag" aria-label="Перемістити групу">⠿</button>
+          <button class="tl-act tl-del" aria-label="Видалити групу">✕</button>
         </div>
       </div>
       <div class="tl-tasks-wrap"><div class="tl-tasks-inner" style="max-height:${tasksMaxH}px"><div class="tl-tasks">${subList}</div></div></div>
@@ -2298,15 +2367,6 @@ document.addEventListener('selectstart', e=>{
 document.addEventListener('contextmenu', e=>{
   if(!e.target.matches('input,textarea')) e.preventDefault();
 });
-</script>
-
-<script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
-      .then((registration) => registration.update());
-  });
-}
 </script>
 </body>
 </html>
