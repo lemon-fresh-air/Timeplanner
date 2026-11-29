@@ -11,13 +11,13 @@ const COLORS=[
 ];
 const cHex=id=>COLORS.find(c=>c.id===id)?.hex||'#D4A017';
 const cName=id=>COLORS.find(c=>c.id===id)?.name||'';
-// returns true if color needs dark text for contrast
-function isLightColor(hex){
-  const r=parseInt(hex.slice(1,3),16);
-  const g=parseInt(hex.slice(3,5),16);
-  const b=parseInt(hex.slice(5,7),16);
-  // perceived luminance
-  return (r*299+g*587+b*114)/1000 > 155;
+function buttonAccentTextColor(hex){
+  const [r,g,b]=hex.slice(1).match(/../g).map(channel=>{
+    const srgb=parseInt(channel,16)/255;
+    return srgb<=.04045?srgb/12.92:((srgb+.055)/1.055)**2.4;
+  });
+  const luminance=.2126*r+.7152*g+.0722*b;
+  return (luminance+.05)/.05>=1.05/(luminance+.05)?'#000':'#fff';
 }
 
 // ── STATE ────────────────────────────────────────────────────────
@@ -28,6 +28,9 @@ let selMode=false, selectedIds=new Set();
 let tlOrder=[], tlCollapsed={}, tlSelected=null, tlDragSrc=null, groupNames={};
 
 function uid(){return Math.random().toString(36).slice(2,8)}
+function createBlankTask(previous){
+  return {id:uid(),name:'',mins:15,colorId:previous?.colorId||defaultColorId};
+}
 
 // ── PERSIST ──────────────────────────────────────────────────────
 function save(){
@@ -59,12 +62,78 @@ function defPresets(){return[
 ]}
 
 // ── THEME ────────────────────────────────────────────────────────
-let dark=localStorage.getItem('kmt6_t')==='dark';
+const systemThemeQuery=matchMedia('(prefers-color-scheme: dark)');
+const systemThemeToggle=document.getElementById('systemThemeToggle');
+const manualThemeToggle=document.getElementById('manualThemeToggle');
+const themeLabel=document.getElementById('themeLabel');
+let manualDark=localStorage.getItem('kmt6_t')==='dark';
+let useSystemTheme=localStorage.getItem('kmt6_system_theme')!=='0';
 function applyTheme(){
-  dark?document.documentElement.setAttribute('data-dark',''):document.documentElement.removeAttribute('data-dark');
-  document.querySelector('[onclick="toggleTheme()"] span').textContent=dark?'☀️':'🌙';
+  const dark=useSystemTheme?systemThemeQuery.matches:manualDark;
+  const root=document.documentElement;
+  root.toggleAttribute('data-dark',dark);
+  systemThemeToggle.checked=useSystemTheme;
+  manualThemeToggle.checked=manualDark;
+  manualThemeToggle.disabled=useSystemTheme;
+  const label=dark?'Темна':'Світла';
+  themeLabel.textContent=useSystemTheme?'Системна · '+label.toLowerCase():label;
+  const themeColor=document.querySelector('meta[name="theme-color"]');
+  if(themeColor)themeColor.content=getComputedStyle(root).getPropertyValue('--bg').trim();
 }
-function toggleTheme(){dark=!dark;localStorage.setItem('kmt6_t',dark?'dark':'light');applyTheme();closeMenu()}
+systemThemeToggle.addEventListener('change',()=>{
+  useSystemTheme=systemThemeToggle.checked;
+  localStorage.setItem('kmt6_system_theme',useSystemTheme?'1':'0');
+  applyTheme();
+});
+manualThemeToggle.addEventListener('change',()=>{
+  manualDark=manualThemeToggle.checked;
+  localStorage.setItem('kmt6_t',manualDark?'dark':'light');
+  applyTheme();
+});
+systemThemeQuery.addEventListener('change',()=>{if(useSystemTheme)applyTheme();});
+
+const buttonAccentSetting=document.getElementById('buttonAccentSetting');
+const buttonAccentOptions=document.getElementById('buttonAccentOptions');
+const buttonAccentSummary=buttonAccentSetting.querySelector('summary');
+const legacyButtonAccents=new Map([['green','c3'],['blue','c2'],['violet','c4'],['amber','c5']]);
+const savedButtonAccent=localStorage.getItem('kmt6_button_accent');
+function applyButtonAccent(color){
+  const root=document.documentElement;
+  root.style.setProperty('--button-accent',color.hex);
+  root.style.setProperty('--on-button-accent',buttonAccentTextColor(color.hex));
+  document.getElementById('buttonAccentDot').style.background=color.hex;
+  document.getElementById('buttonAccentLabel').textContent=color.name;
+  buttonAccentOptions.querySelectorAll('button').forEach(option=>{
+    option.setAttribute('aria-pressed',String(option.value===color.id));
+  });
+}
+COLORS.forEach(color=>{
+  const option=document.createElement('button');
+  option.type='button';
+  option.className='accent-option';
+  option.value=color.id;
+  const dot=document.createElement('span');
+  dot.className='color-dot';
+  dot.style.background=color.hex;
+  dot.setAttribute('aria-hidden','true');
+  option.append(dot,color.name);
+  option.addEventListener('click',()=>{
+    localStorage.setItem('kmt6_button_accent',color.id);
+    applyButtonAccent(color);
+    buttonAccentSetting.open=false;
+    buttonAccentSummary.focus({preventScroll:true});
+  });
+  buttonAccentOptions.append(option);
+});
+const buttonAccentId=legacyButtonAccents.get(savedButtonAccent)??savedButtonAccent;
+applyButtonAccent(COLORS.find(color=>color.id===buttonAccentId)||COLORS.find(color=>color.id==='c3'));
+buttonAccentSetting.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||!buttonAccentSetting.open)return;
+  event.preventDefault();
+  event.stopPropagation();
+  buttonAccentSetting.open=false;
+  buttonAccentSummary.focus({preventScroll:true});
+});
 
 // ── TASK NUMBERING ──────────────────────────────────────────────
 let showTaskNum=localStorage.getItem('kmt6_num')==='1';
@@ -77,24 +146,64 @@ function toggleNumbering(){
   showTaskNum=!showTaskNum;
   localStorage.setItem('kmt6_num',showTaskNum?'1':'0');
   applyNumbering();
-  closeMenu();
 }
 
-// ── MENU ─────────────────────────────────────────────────────────
-function toggleMenu(){
-  const open=document.getElementById('dropdown').classList.toggle('open');
-  document.getElementById('menuBtn').setAttribute('aria-expanded',String(open));
+// ── DURATION DETECTION ──────────────────────────────────────────
+let recognizeBareMinutes=localStorage.getItem('kmt6_bare_minutes')==='1';
+const bareMinutesSetting=document.getElementById('bareMinutesSetting');
+
+function applyBareMinutesSetting(){
+  bareMinutesSetting.setAttribute('aria-pressed',String(recognizeBareMinutes));
+  document.getElementById('bareMinutesCheck').textContent=recognizeBareMinutes?'✓':'';
 }
-function closeMenu(){
-  document.getElementById('dropdown').classList.remove('open');
-  document.getElementById('menuBtn').setAttribute('aria-expanded','false');
+function toggleBareMinutes(){
+  recognizeBareMinutes=!recognizeBareMinutes;
+  localStorage.setItem('kmt6_bare_minutes',recognizeBareMinutes?'1':'0');
+  applyBareMinutesSetting();
 }
-document.addEventListener('click',e=>{
-  if(!e.target.closest('[onclick="toggleMenu()"]')&&!e.target.closest('#dropdown'))closeMenu()
+
+function findDurationInName(name,allowBareMinutes){
+  const withUnit=name.match(/(\d+)\s*(хвилин(?:а|и|у|ах)?|хв|мін(?:ута|ути|уту)?|годин(?:а|и|у|ах)?|год|г)(?!\p{L})/iu);
+  const match=withUnit||(allowBareMinutes
+    ?name.match(/(?<![\p{L}\p{N}+\-−])(?<!\d[.,:/])(\d+)(?![\p{L}\p{N}]|[.,:/-]\d)/u)
+    :null);
+  if(!match)return null;
+  const mins=Number(match[1])*(match[2]?.toLowerCase().startsWith('г')?60:1);
+  if(mins<1||mins>600)return null;
+  return {mins,index:match.index,text:match[0]};
+}
+
+// ── SETTINGS SCREEN ─────────────────────────────────────────────
+const settingsScreen=document.getElementById('settingsScreen');
+const appShell=settingsScreen.closest('.app');
+function openSettings(){
+  settingsScreen.hidden=false;
+  appShell.classList.add('show-settings');
+  settingsScreen.scrollTop=0;
+  document.getElementById('settingsTitle').focus({preventScroll:true});
+}
+function closeSettings(){
+  if(settingsScreen.hidden)return;
+  settingsScreen.hidden=true;
+  appShell.classList.remove('show-settings');
+  document.getElementById('menuBtn').focus({preventScroll:true});
+}
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||settingsScreen.hidden||document.querySelector('.sheet-overlay.open, dialog[open]'))return;
+  event.preventDefault();
+  closeSettings();
 });
 
 // ── TABS ─────────────────────────────────────────────────────────
 let tlTickInterval=null;
+let showTimelineProgress=localStorage.getItem('kmt6_timeline_progress')!=='0';
+const timelineProgressSetting=document.getElementById('timelineProgressSetting');
+timelineProgressSetting.checked=showTimelineProgress;
+timelineProgressSetting.addEventListener('change',()=>{
+  showTimelineProgress=timelineProgressSetting.checked;
+  localStorage.setItem('kmt6_timeline_progress',showTimelineProgress?'1':'0');
+  if(tlTickInterval)renderTimeline();
+});
 function switchTab(tab,el){
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
@@ -129,275 +238,303 @@ function updateTotalLabel(){
   updateStartModePreview();
 }
 
-function setPlanMode(mode){
-  planMode=mode==='start'?'start':'deadline';
+const planTimeButton=document.getElementById('dlTimeBtn');
+function togglePlanMode(){
+  planMode=planMode==='start'?'deadline':'start';
   save();applyPlanMode();
 }
 function setStartImmediately(checked){
   startImmediately=checked;
-  save();updateStartModePreview();
+  save();applyPlanMode();
 }
 function applyPlanMode(){
   const starting=planMode==='start';
-  document.querySelectorAll('.plan-mode-switch button').forEach(button=>{
-    button.setAttribute('aria-pressed', String(button.dataset.mode===planMode));
-  });
-  document.getElementById('deadlineCard').hidden=starting;
-  document.getElementById('startCard').hidden=!starting;
+  document.getElementById('deadlinePlan').hidden=starting;
+  document.getElementById('dlTimeDisplay').hidden=starting;
+  document.getElementById('startPlan').hidden=!starting;
+  document.getElementById('startModeTime').hidden=!starting;
+  document.getElementById('planModeSetting').textContent=starting?'Від старту':'До події';
   document.getElementById('startNowCheck').checked=startImmediately;
   updateStartModePreview();
 }
 function updateStartModePreview(){
   const buffer=startImmediately?1:5;
-  const lockedStart=startAt!==null;
-  const start=lockedStart?startAt:nowMin()+buffer;
+  const start=startAt??nowMin()+buffer;
   const total=tasks.reduce((sum,task)=>sum+task.mins,0);
   const startTime=document.getElementById('startModeTime');
-  const finishTime=document.getElementById('startModeFinish');
-  const duration=document.getElementById('startModeDuration');
-  if(!startTime||!finishTime||!duration)return;
-  document.getElementById('startModeLabel').textContent=lockedStart
-    ?'СТАРТ ЗАФІКСОВАНО'
-    :`Початок через ${buffer} ${buffer===1?'хвилину':'хвилин'}`;
-  startTime.textContent=`Старт о ${m2t(start)}`;
-  finishTime.textContent=total?m2t(start+total):'—';
-  duration.textContent=total?`(${fmtM(total)})`:'Додай задачі';
+  startTime.textContent=m2t(start);
+  document.getElementById('startModeFinish').textContent=(total?'Фініш о '+m2t(start+total):'Від старту');
+  const description=planMode==='start'
+    ?'Старт о '+startTime.textContent+'. Змінити затримку старту'
+    :'Час події '+dlTime+'. Встановити час';
+  planTimeButton.setAttribute('aria-label',description+'. Довге натискання змінює режим');
+}
+
+function setupPlanTimeButton(){
+  let press=null, suppressClick=false;
+  function cancelPress(event){
+    if(event&&event.pointerId!==press?.id)return;
+    clearTimeout(press?.timer);
+    press=null;
+  }
+  planTimeButton.addEventListener('pointerdown',event=>{
+    if(!event.isPrimary||event.button!==0)return;
+    suppressClick=false;
+    const timer=setTimeout(()=>{
+      suppressClick=true;
+      planTimeButton.setPointerCapture(event.pointerId);
+      togglePlanMode();
+    },650);
+    press={id:event.pointerId,x:event.clientX,y:event.clientY,timer};
+  });
+  window.addEventListener('pointermove',event=>{
+    if(event.pointerId!==press?.id||Math.hypot(event.clientX-press.x,event.clientY-press.y)<9)return;
+    suppressClick=true;
+    cancelPress(event);
+  });
+  window.addEventListener('pointerup',cancelPress);
+  window.addEventListener('pointercancel',cancelPress);
+  window.addEventListener('blur',()=>cancelPress());
+  planTimeButton.addEventListener('contextmenu',event=>event.preventDefault());
+  planTimeButton.addEventListener('click',event=>{
+    if(event.detail&&suppressClick){suppressClick=false;return;}
+    if(planMode==='deadline')openTimePicker();
+    else setStartImmediately(!startImmediately);
+  });
+  planTimeButton.addEventListener('keydown',event=>{
+    if(event.key!=='Enter'||!event.shiftKey)return;
+    event.preventDefault();
+    if(!event.repeat)togglePlanMode();
+  });
 }
 
 // ── SELECTION MODE ───────────────────────────────────────────────
 function enterSelMode(id){
-  selMode=true;selectedIds=new Set([id]);
-  document.getElementById('taskCard').classList.add('sel-mode');
-  renderTaskList();updateSelBar();
-}
-// Instant version used mid-swipe: flips state and paints just the one row,
-// without touching the rest of the DOM — a full renderTaskList() here would
-// tear this row out from under the finger before its spring-back plays.
-function enterSelModeLight(id,row){
-  selMode=true;selectedIds=new Set([id]);
-  document.getElementById('taskCard').classList.add('sel-mode');
-  if(row){
-    row.classList.add('selected');
-    const tk=tasks.find(x=>x.id===id);
-    if(tk) row.style.setProperty('--task-color',cHex(tk.colorId));
-  }
+  if(!selMode&&document.activeElement?.matches('#taskListInner input, #taskListInner textarea'))document.activeElement.blur();
+  selectedIds.add(id);
+  selMode=true;
   updateSelBar();
 }
 function exitSelMode(){
-  selMode=false;selectedIds.clear();
-  document.getElementById('taskCard').classList.remove('sel-mode');
-  renderTaskList();
-  document.getElementById('selBar').classList.remove('active');
+  selMode=false;
+  selectedIds.clear();
+  updateSelBar();
 }
 function toggleSelect(id){
-  if(selectedIds.has(id))selectedIds.delete(id);
-  else selectedIds.add(id);
+  if(selectedIds.delete(id)){
+    if(!selectedIds.size){exitSelMode();return;}
+  } else selectedIds.add(id);
   updateSelBar();
-  const row=document.querySelector(`[data-tid="${id}"]`);
-  if(row){
-    const t=tasks.find(t=>t.id===id);
-    row.classList.toggle('selected',selectedIds.has(id));
-    row.style.setProperty('--task-color',cHex(t.colorId));
-  }
 }
 function updateSelBar(){
   const bar=document.getElementById('selBar');
-  bar.classList.toggle('active',selMode);
-  document.getElementById('selCount').textContent=`${selectedIds.size} вибрано`;
-  const idxs=tasks.map((t,i)=>selectedIds.has(t.id)?i:-1).filter(i=>i>-1);
-  const upBtn=document.getElementById('selUpBtn'), downBtn=document.getElementById('selDownBtn');
-  if(upBtn) upBtn.disabled = idxs.length===0 || idxs[0]===0;
-  if(downBtn) downBtn.disabled = idxs.length===0 || idxs[idxs.length-1]===tasks.length-1;
-}
-
-// move all selected tasks up (-1) or down (+1) by one position, keeping their relative order
-// ── FLIP ANIMATION HELPERS (reused by moveSelection and drag&drop) ──
-function captureRowPositions(){
-  const map=new Map();
-  document.querySelectorAll('#taskListInner .task-row').forEach(r=>{
-    map.set(r.dataset.tid, r.getBoundingClientRect().top);
-  });
-  return map;
-}
-function playFlipAnimation(firstRects){
-  document.querySelectorAll('#taskListInner .task-row').forEach(r=>{
-    const first=firstRects.get(r.dataset.tid);
-    if(first==null) return;
-    const last=r.getBoundingClientRect().top;
-    const delta=first-last;
-    if(delta){
-      r.style.transition='none';
-      r.style.transform=`translateY(${delta}px)`;
-      requestAnimationFrame(()=>{
-        r.style.transition='transform .22s cubic-bezier(.4,0,.2,1)';
-        r.style.transform='';
-      });
-      r.addEventListener('transitionend',()=>{ r.style.transition=''; },{once:true});
+  bar.hidden=!selMode;
+  document.getElementById('taskCard').classList.toggle('sel-mode',selMode);
+  document.getElementById('taskListInner').classList.toggle('selecting',selMode);
+  document.getElementById('selCount').textContent=`Вибрано ${selectedIds.size}`;
+  document.querySelectorAll('#taskListInner .task-row').forEach(row=>{
+    const selected=selectedIds.has(row.dataset.tid);
+    row.classList.toggle('selected',selected);
+    const input=row.querySelector('.task-name-inp');
+    const duration=row.querySelector('.duration-button');
+    input.readOnly=selMode;
+    input.tabIndex=duration.tabIndex=selMode?-1:0;
+    if(selMode){
+      row.setAttribute('role','checkbox');
+      row.setAttribute('aria-checked',String(selected));
+      row.setAttribute('aria-label',input.value||input.placeholder);
+    } else {
+      row.removeAttribute('role');
+      row.removeAttribute('aria-checked');
+      row.removeAttribute('aria-label');
     }
   });
 }
 
-function moveSelection(dir){
-  const idxs=tasks.map((t,i)=>selectedIds.has(t.id)?i:-1).filter(i=>i>-1);
-  if(idxs.length===0) return;
-  if(dir<0 && idxs[0]===0) return;
-  if(dir>0 && idxs[idxs.length-1]===tasks.length-1) return;
-
-  const firstRects=captureRowPositions();
-
-  if(dir<0){
-    for(const i of idxs){
-      [tasks[i-1],tasks[i]]=[tasks[i],tasks[i-1]];
-    }
-  } else {
-    for(let k=idxs.length-1;k>=0;k--){
-      const i=idxs[k];
-      [tasks[i],tasks[i+1]]=[tasks[i+1],tasks[i]];
-    }
+const bulkDurationDialog=document.getElementById('bulkDurationDialog');
+const bulkDurationInput=document.getElementById('bulkDurationInput');
+function openBulkDuration(){
+  const selected=tasks.filter(t=>selectedIds.has(t.id));
+  if(!selected.length)return;
+  const duration=selected[0].mins;
+  bulkDurationInput.value=selected.every(t=>t.mins===duration)?duration:'';
+  bulkDurationDialog.showModal();
+  bulkDurationInput.select();
+}
+document.getElementById('bulkDurationForm').addEventListener('submit',event=>{
+  event.preventDefault();
+  const mins=bulkDurationInput.valueAsNumber;
+  const selected=tasks.filter(t=>selectedIds.has(t.id));
+  if(selected.some(t=>t.mins!==mins)){
+    pushHistory();
+    selected.forEach(t=>{t.mins=mins;});
+    save();
+    renderTaskList();
   }
-  save();renderTaskList();updateSelBar();
-  if(navigator.vibrate) navigator.vibrate(15);
-  playFlipAnimation(firstRects);
-}
-
-// ── TASK DRAG & DROP (selection mode, via the ⠿ handle) ──────────
-// Lessons learned from earlier attempts, applied here:
-// - Listeners are attached ONCE to the list container (guarded by a flag),
-//   never inside makeTaskRow — re-attaching on every render caused duplicate
-//   handlers that fought each other after the first drag.
-// - The handle only exists in selection mode, and the row-level swipe gesture
-//   is already disabled in selection mode, so there is no gesture race here.
-// - The dragged row visibly follows the finger the whole time (not just a
-//   static faded state), so nothing "jumps" only at the end.
-// - The reorder + full re-render happens once on drop; FLIP animates the
-//   rows that moved as a result, reusing the same helpers as the ↑/↓ buttons.
-function getDropPosition(row, clientY){
-  const rect=row.getBoundingClientRect();
-  return clientY < rect.top + rect.height/2 ? 'above' : 'below';
-}
-function clearDropIndicators(){
-  document.querySelectorAll('#taskListInner .task-row').forEach(r=>{
-    r.classList.remove('drop-above','drop-below');
-  });
-}
-
-let taskDragScrollSpeed=0, taskDragScrollRAF=null;
-function startTaskDragAutoScroll(){
-  if(taskDragScrollRAF) return;
-  const scrollArea=document.getElementById('scrollArea');
-  function step(){
-    if(taskDragScrollSpeed!==0) scrollArea.scrollTop+=taskDragScrollSpeed;
-    taskDragScrollRAF=requestAnimationFrame(step);
-  }
-  taskDragScrollRAF=requestAnimationFrame(step);
-}
-function stopTaskDragAutoScroll(){
-  if(taskDragScrollRAF){ cancelAnimationFrame(taskDragScrollRAF); taskDragScrollRAF=null; }
-  taskDragScrollSpeed=0;
-}
+  bulkDurationDialog.close();
+  exitSelMode();
+  showToast('Тривалість змінено');
+});
 
 function setupTaskDrag(){
-  if(setupTaskDrag._done) return; // attach once — never per-render
-  setupTaskDrag._done=true;
-  const inner=document.getElementById('taskListInner');
+  const list=document.getElementById('taskListInner');
+  let gesture=null, suppressClick=false;
 
-  let dragId=null, dragRow=null, dragStartY=0, dropTarget=null, dropPos='below';
-
-  function begin(clientY, row){
-    if(!selMode) return;
-    dragId=row.dataset.tid;
-    dragRow=row;
-    dragStartY=clientY;
-    dropTarget=null;
-    row.style.transition='none';
-    row.style.zIndex='50';
-    row.classList.add('drag-src');
-    if(navigator.vibrate) navigator.vibrate(20);
-  }
-  function move(clientY, ev){
-    if(!dragRow) return;
-    if(ev && ev.cancelable) ev.preventDefault();
-    const dy=clientY-dragStartY;
-    dragRow.style.transform=`translateY(${dy}px)`;
-
-    clearDropIndicators();
-    const els=document.elementsFromPoint(dragRow.getBoundingClientRect().left+20, clientY);
-    const targetRow=els.find(el=>el.classList && el.classList.contains('task-row') && el!==dragRow);
-    if(targetRow){
-      dropTarget=targetRow;
-      dropPos=getDropPosition(targetRow, clientY);
-      targetRow.classList.add(dropPos==='above'?'drop-above':'drop-below');
-    } else {
-      dropTarget=null;
+  function updateDrop(){
+    const {preview,offsetX,offsetY,x,y,scrollArea}=gesture;
+    preview.style.transform=`translate3d(${x-offsetX}px,${y-offsetY}px,0)`;
+    const bounds=scrollArea.getBoundingClientRect();
+    const withinList=x>=bounds.left && x<=bounds.right && y>=bounds.top && y<=bounds.bottom;
+    if(withinList){
+      const edge=48;
+      if(y<bounds.top+edge)scrollArea.scrollTop-=10;
+      else if(y>bounds.bottom-edge)scrollArea.scrollTop+=10;
     }
-
-    const scrollArea=document.getElementById('scrollArea');
-    const sRect=scrollArea.getBoundingClientRect();
-    const edge=60;
-    if(clientY < sRect.top+edge){
-      taskDragScrollSpeed=-Math.round((edge-(clientY-sRect.top))/2)-2;
-    } else if(clientY > sRect.bottom-edge){
-      taskDragScrollSpeed=Math.round((edge-(sRect.bottom-clientY))/2)+2;
-    } else {
-      taskDragScrollSpeed=0;
-    }
-    startTaskDragAutoScroll();
-  }
-  function end(){
-    if(!dragRow) return;
-    stopTaskDragAutoScroll();
-    const row=dragRow, id=dragId, target=dropTarget, pos=dropPos;
-    dragRow=null; dragId=null; dropTarget=null;
-
-    row.style.transition='';
-    row.style.transform='';
-    row.style.zIndex='';
-    row.classList.remove('drag-src');
-    clearDropIndicators();
-
-    if(target && target.dataset.tid!==id){
-      const firstRects=captureRowPositions();
-      const srcIdx=tasks.findIndex(x=>x.id===id);
-      if(srcIdx===-1) return;
-      const [moved]=tasks.splice(srcIdx,1);
-      let ti=tasks.findIndex(x=>x.id===target.dataset.tid);
-      const insertAt = pos==='above' ? ti : ti+1;
-      tasks.splice(insertAt,0,moved);
-      save(); renderTaskList(); updateSelBar();
-      playFlipAnimation(firstRects);
-    }
+    const candidates=[...list.children].filter(row=>!selectedIds.has(row.dataset.tid));
+    const before=withinList?candidates.find(row=>{
+      const rect=row.getBoundingClientRect();
+      return y<rect.top+rect.height/2;
+    }):null;
+    gesture.indicator?.classList.remove('drop-above','drop-below');
+    gesture.before=before;
+    gesture.canDrop=withinList;
+    gesture.indicator=withinList?(before||candidates.at(-1)):null;
+    gesture.indicator?.classList.add(before?'drop-above':'drop-below');
+    gesture.frame=requestAnimationFrame(updateDrop);
   }
 
-  inner.addEventListener('touchstart', e=>{
-    const handle=e.target.closest('.task-drag-handle');
-    if(!handle) return;
-    const row=handle.closest('.task-row');
-    if(!row) return;
-    e.stopPropagation();
-    begin(e.touches[0].clientY, row);
-  },{passive:true});
-  inner.addEventListener('touchmove', e=>{
-    if(!dragRow) return;
-    e.stopPropagation();
-    move(e.touches[0].clientY, e);
-  },{passive:false});
-  inner.addEventListener('touchend', e=>{
-    if(!dragRow) return;
-    e.stopPropagation();
-    end();
+  function startDrag(event){
+    const row=gesture.row;
+    const rect=row.getBoundingClientRect();
+    const preview=document.createElement('div');
+    preview.className='task-drag-preview';
+    preview.style.width=`${rect.width}px`;
+    preview.setAttribute('aria-hidden','true');
+    preview.inert=true;
+    const clone=row.cloneNode(true);
+    preview.append(clone);
+    const sources=[...list.children].filter(item=>selectedIds.has(item.dataset.tid));
+    if(sources.length>1){
+      const count=document.createElement('span');
+      count.className='task-drag-count';
+      count.textContent=sources.length;
+      preview.append(count);
+    }
+    sources.forEach(item=>item.classList.add('task-drag-source'));
+    document.body.append(preview);
+    const panel=list.closest('.panel');
+    Object.assign(gesture,{
+      preview,sources,
+      scrollArea:getComputedStyle(panel).overflowY==='auto'?panel:document.getElementById('scrollArea'),
+      x:event.clientX,y:event.clientY
+    });
+    row.setPointerCapture(event.pointerId);
+    updateDrop();
+  }
+
+  function finish(commit){
+    if(!gesture)return;
+    const {timer,preview,frame,sources,indicator,before,canDrop}=gesture;
+    gesture=null;
+    clearTimeout(timer);
+    if(!preview)return;
+    cancelAnimationFrame(frame);
+    preview.remove();
+    indicator?.classList.remove('drop-above','drop-below');
+    sources.forEach(row=>row.classList.remove('task-drag-source'));
+    if(!commit||!canDrop||!indicator)return;
+    const moved=tasks.filter(t=>selectedIds.has(t.id));
+    const remaining=tasks.filter(t=>!selectedIds.has(t.id));
+    const index=before?remaining.findIndex(t=>t.id===before.dataset.tid):remaining.length;
+    if(index<0)return;
+    remaining.splice(index,0,...moved);
+    if(remaining.every((task,i)=>task===tasks[i]))return;
+    pushHistory();
+    tasks=remaining;
+    save();
+    renderTaskList();
+  }
+
+  document.addEventListener('pointerdown',()=>{suppressClick=false;},true);
+  document.addEventListener('click',event=>{
+    if(!suppressClick||!event.detail)return;
+    suppressClick=false;
+    event.preventDefault();
+    event.stopPropagation();
+  },true);
+  list.addEventListener('pointerdown',event=>{
+    const row=event.target.closest('.task-row');
+    if(!row||gesture||!event.isPrimary||event.button!==0)return;
+    if(!selMode&&(event.target.closest('button,input')||
+        event.target.matches('textarea')&&event.target===document.activeElement))return;
+    const id=row.dataset.tid;
+    const rect=row.getBoundingClientRect();
+    gesture={row,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,
+      offsetX:event.clientX-rect.left,offsetY:event.clientY-rect.top,armed:selectedIds.has(id)};
+    if(!gesture.armed)gesture.timer=setTimeout(()=>{
+      suppressClick=true;
+      gesture.armed=true;
+      if(!row.isConnected)return;
+      row.setPointerCapture(event.pointerId);
+      enterSelMode(id);
+    },450);
   });
-
-  inner.addEventListener('mousedown', e=>{
-    const handle=e.target.closest('.task-drag-handle');
-    if(!handle) return;
-    const row=handle.closest('.task-row');
-    if(!row) return;
-    e.preventDefault();
-    begin(e.clientY, row);
-    const onMove=me=>move(me.clientY, me);
-    const onUp=()=>{ end(); window.removeEventListener('mousemove',onMove); window.removeEventListener('mouseup',onUp); };
-    window.addEventListener('mousemove',onMove);
-    window.addEventListener('mouseup',onUp);
+  // A long press can arm a touch that began while the row was scrollable.
+  list.addEventListener('touchmove',event=>{
+    if(gesture?.armed&&event.cancelable)event.preventDefault();
+  },{passive:false});
+  window.addEventListener('pointermove',event=>{
+    if(gesture?.pointerId!==event.pointerId)return;
+    if(gesture.preview){
+      gesture.x=event.clientX;
+      gesture.y=event.clientY;
+      return;
+    }
+    if(Math.hypot(event.clientX-gesture.startX,event.clientY-gesture.startY)<8)return;
+    clearTimeout(gesture.timer);
+    if(!gesture.armed)return;
+    suppressClick=true;
+    startDrag(event);
+  });
+  window.addEventListener('pointerup',event=>{
+    if(gesture?.pointerId!==event.pointerId)return;
+    if(gesture.preview){
+      cancelAnimationFrame(gesture.frame);
+      gesture.x=event.clientX;
+      gesture.y=event.clientY;
+      updateDrop();
+    }
+    finish(true);
+  });
+  window.addEventListener('pointercancel',event=>{
+    if(gesture?.pointerId===event.pointerId)finish(false);
+  });
+  window.addEventListener('blur',()=>finish(false));
+  list.addEventListener('contextmenu',event=>{
+    if(gesture)event.preventDefault();
+  });
+  list.addEventListener('click',event=>{
+    const row=event.target.closest('.task-row');
+    if(!row)return;
+    if(selMode||event.ctrlKey||event.metaKey){
+      event.preventDefault();
+      event.stopPropagation();
+      if(selMode)toggleSelect(row.dataset.tid);
+      else enterSelMode(row.dataset.tid);
+    }
+  },true);
+  list.addEventListener('keydown',event=>{
+    if(!event.target.matches('.task-row')||![' ','Enter'].includes(event.key))return;
+    event.preventDefault();
+    const id=event.target.dataset.tid;
+    if(selMode)toggleSelect(id);
+    else enterSelMode(id);
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||event.defaultPrevented||!settingsScreen.hidden||!selMode||bulkDurationDialog.open||
+        document.getElementById('colorSheet').classList.contains('open'))return;
+    if(gesture)finish(false);
+    else exitSelMode();
   });
 }
 
@@ -407,7 +544,7 @@ let colorSheetMode=''; // 'bulk' | 'default' | taskId
 function openColorSheet(mode){
   colorSheetMode=mode;
   document.getElementById('newColorPill').hidden=mode==='default';
-  const title=mode==='bulk'?'Колір для вибраних':mode==='default'?'Колір нових задач':'Колір задачі';
+  const title=mode==='bulk'?'Колір для вибраних':mode==='default'?'Колір першої задачі':'Колір задачі';
   document.getElementById('sheetTitle').textContent=title;
   const grid=document.getElementById('colorGrid');
   grid.innerHTML='';
@@ -419,7 +556,6 @@ function openColorSheet(mode){
     grid.appendChild(opt);
   });
   document.getElementById('colorSheet').classList.add('open');
-  closeMenu();
 }
 function closeColorSheet(e){
   if(!e||e.target===document.getElementById('colorSheet'))
@@ -434,15 +570,17 @@ function applyColor(cid){
   }
   if(colorSheetMode==='default'){
     defaultColorId=cid;
-    // apply to all empty (no name yet) tasks
-    let changed=false;
-    tasks.forEach(t=>{ if(!t.name.trim()){t.colorId=cid;changed=true;} });
     save();
-    if(changed) renderTaskList();
-    else updateNewColorPill();
+    updateNewColorPill();
   } else if(colorSheetMode==='bulk'){
-    selectedIds.forEach(id=>{const t=tasks.find(t=>t.id===id);if(t)t.colorId=cid});
-    save();exitSelMode();showToast('Колір змінено');
+    const changed=tasks.filter(t=>selectedIds.has(t.id)&&t.colorId!==cid);
+    if(changed.length){
+      pushHistory();
+      changed.forEach(t=>{t.colorId=cid;});
+      save();
+      renderTaskList();
+    }
+    exitSelMode();showToast('Колір змінено');
   } else {
     const t=tasks.find(t=>t.id===colorSheetMode);
     if(t){t.colorId=cid;save();renderTaskList();}
@@ -513,7 +651,7 @@ function clearEvent(){
   updateDlTimeDisplay();
   document.getElementById('dlName').value='';
   renderEmptyTimeline('Подію очищено');
-  closeMenu();
+  closeSettings();
   showToast('Подію очищено');
 }
 
@@ -525,7 +663,7 @@ function sortByColor(){
   tasks.forEach(t=>{ if(!colorOrder.includes(t.colorId)) colorOrder.push(t.colorId); });
   tasks.sort((a,b)=>colorOrder.indexOf(a.colorId)-colorOrder.indexOf(b.colorId));
   save(); renderTaskList();
-  closeMenu();
+  closeSettings();
   showToast('Задачі відсортовано по кольору');
 }
 
@@ -560,7 +698,9 @@ function renderTaskList(){
   tasks.forEach((t,i)=>inner.appendChild(makeTaskRow(t,i)));
   updateTotalLabel();
   updateNewColorPill();
-  setupTaskDrag();
+  selectedIds=new Set(tasks.filter(t=>selectedIds.has(t.id)).map(t=>t.id));
+  selMode=selectedIds.size>0;
+  updateSelBar();
 }
 
 // ── SHARED: duration stepper with editable number ────────────────
@@ -570,7 +710,7 @@ function makeDurWrap(obj, key, onchange){
   const bm=document.createElement('button');bm.className='dur-btn';bm.textContent='−';
 
   const vl=document.createElement('input');
-  vl.className='dur-val';
+  vl.className='dur-val';vl.autocomplete='off';
   vl.type='number';
   vl.min=5;vl.step=5;
   vl.value=obj[key];
@@ -616,7 +756,8 @@ function makeDurWrap(obj, key, onchange){
 
 function makeTaskRow(t,i){
   const row=document.createElement('div');
-  row.className='task-row'+(selMode?' sel-mode-row':'')+(selectedIds.has(t.id)?' selected':'');
+  row.className='task-row';
+  row.tabIndex=0;
   row.dataset.tid=t.id;
   row.style.setProperty('--task-color',cHex(t.colorId));
 
@@ -634,7 +775,7 @@ function makeTaskRow(t,i){
   });
 
   // name — textarea for multiline (max 3 lines visually, then fades out)
-  const inp=document.createElement('textarea');inp.className='task-name-inp';
+  const inp=document.createElement('textarea');inp.className='task-name-inp';inp.autocomplete='off';
   inp.placeholder='Задача...';inp.value=t.name;
   inp.rows=1;
   const nameWrapRef=document.createElement('div');nameWrapRef.className='task-name-wrap';
@@ -653,33 +794,23 @@ function makeTaskRow(t,i){
   }
 
   // ── DURATION DETECTION ──
-  const DUR_RE=/(\d+)\s*(хвилин(?:а|и|у|ах)?|хв|мін(?:ута|ути|уту)?|годин(?:а|и|у|ах)?|год|г)(?!\p{L})/u;
-  let durHintEl=null, durHintMins=null, durHintMatch=null;
+  let durHintEl=null, durHintMatch=null;
 
   function removeDurHint(){
     if(durHintEl){
       if(durHintEl._cleanupPos) durHintEl._cleanupPos();
       durHintEl.remove();durHintEl=null;
     }
-    durHintMins=null;durHintMatch=null;
+    durHintMatch=null;
   }
 
   function checkDurHint(){
-    const val=inp.value;
-    const m=val.match(DUR_RE);
-    if(!m){removeDurHint();return;}
-    const num=parseInt(m[1]);
-    const unit=m[2].toLowerCase();
-    let mins;
-    if(unit.startsWith('г')||unit.startsWith('год')){
-      mins=num*60;
-    } else {
-      mins=num;
-    }
-    if(mins<1||mins>600){removeDurHint();return;}
-    if(durHintMins===mins&&durHintEl)return; // already showing same
+    const match=findDurationInName(inp.value,recognizeBareMinutes);
+    if(!match){removeDurHint();return;}
+    const {mins,index,text}=match;
+    if(durHintEl&&durHintMatch?.mins===mins&&durHintMatch.index===index&&durHintMatch.text===text)return;
     removeDurHint();
-    durHintMins=mins;durHintMatch=m[0];
+    durHintMatch=match;
     // show hint bubble near dur-wrap
     durHintEl=document.createElement('div');
     durHintEl.className='dur-hint';
@@ -706,7 +837,7 @@ function makeTaskRow(t,i){
 
     function applyHint(){
       t.mins=mins;
-      t.name=inp.value.replace(durHintMatch,'').replace(/\s{2,}/g,' ').trim();
+      t.name=(inp.value.slice(0,index)+inp.value.slice(index+text.length)).replace(/\s{2,}/g,' ').trim();
       inp.value=t.name;
       const dv=dur.querySelector('.dur-val');
       if(dv) dv.value=mins;
@@ -782,7 +913,7 @@ function makeTaskRow(t,i){
         }
         // auto-open next task after short delay
         setTimeout(()=>{
-          const newT={id:uid(),name:'',mins:15,colorId:defaultColorId};
+          const newT=createBlankTask(t);
           tasks.splice(i+1,0,newT);save();renderTaskList();
           setTimeout(()=>{
             const rows=document.querySelectorAll('.task-row');
@@ -791,7 +922,7 @@ function makeTaskRow(t,i){
         },120);
         return;
       }
-      const newT={id:uid(),name:'',mins:15,colorId:defaultColorId};
+      const newT=createBlankTask(t);
       tasks.splice(i+1,0,newT);save();renderTaskList();
       setTimeout(()=>{
         const rows=document.querySelectorAll('.task-row');
@@ -839,96 +970,14 @@ function makeTaskRow(t,i){
   });
   durWrapContainer.append(durationButton,dur);
 
-  // drag handle (selection mode only)
-  const dragHandle=document.createElement('div');dragHandle.className='task-drag-handle';dragHandle.textContent='⠿';
-
-  // ── SWIPE RIGHT TO SELECT ──
-  // Swiping the row to the right (like Todoist) nudges it aside, springs back,
-  // and enters selection mode with this task selected. A short tap in selection
-  // mode toggles selection. Vertical movement is left alone so list scrolling
-  // is never intercepted.
-  let swStartX=0, swStartY=0, swDx=0, swActive=false, swIsScroll=false, swFired=false, swPending=false, swAwaitingSelect=false;
-  const SWIPE_MAX=88;
-
-  function swStart(x,y){
-    if(selMode || swAwaitingSelect) return; // swipe only enters selection mode — it does nothing once already inside it
-    swStartX=x; swStartY=y; swDx=0; swActive=false; swIsScroll=false; swFired=false; swPending=true;
-    row.style.transition='none';
-  }
-  function swMove(x,y,ev){
-    if(!swPending) return;
-    const dx=x-swStartX, dy=y-swStartY;
-    if(!swActive && !swIsScroll){
-      if(Math.abs(dy)>10 && Math.abs(dy)>Math.abs(dx)){ swIsScroll=true; return; }
-      if(dx>10 && Math.abs(dx)>Math.abs(dy)){
-        swActive=true;
-        // select immediately as soon as the swipe is recognized — don't wait
-        // for the row to finish springing back. This only flips state/classes;
-        // it must NOT re-render the list, or this row would be torn out of
-        // the DOM mid-animation and the spring-back would never be seen.
-        if(!selMode){
-          swFired=true;
-          if(navigator.vibrate) navigator.vibrate(30);
-          enterSelModeLight(t.id, row);
-        }
-      }
-    }
-    if(!swActive || swIsScroll) return;
-    if(ev && ev.cancelable) ev.preventDefault();
-    swDx = dx<0 ? 0 : Math.min(dx, SWIPE_MAX + (dx-SWIPE_MAX)*0.15); // slight rubber-band past the trigger point
-    row.style.transform=`translateX(${swDx}px)`;
-  }
-  const SWIPE_RETURN_MS=650;
-  function swEnd(){
-    if(!swPending) return;
-    swPending=false;
-    row.style.transition=`transform ${SWIPE_RETURN_MS}ms cubic-bezier(.22,1,.36,1)`;
-    row.style.transform='';
-    swActive=false; swIsScroll=false;
-    if(swFired){
-      swAwaitingSelect=true;
-      // full re-render is deferred until the spring-back animation has played out
-      setTimeout(()=>{ swAwaitingSelect=false; renderTaskList(); updateSelBar(); }, SWIPE_RETURN_MS);
-    }
-  }
-
-  row.addEventListener('touchstart', e=>{
-    if(e.target.closest('.task-drag-handle')) return; // the handle owns this touch — drag&drop only
-    if(e.target.closest('.task-name-inp')===inp && document.activeElement===inp) return; // don't hijack text selection while actively editing
-    const t0=e.touches[0]; swStart(t0.clientX,t0.clientY);
-  },{passive:true});
-  row.addEventListener('touchmove', e=>{
-    const t0=e.touches[0]; swMove(t0.clientX,t0.clientY,e);
-  },{passive:false});
-  row.addEventListener('touchend', swEnd);
-
-  row.addEventListener('mousedown', e=>{
-    if(e.button!==0) return;
-    if(e.target.closest('.task-drag-handle')) return;
-    if(e.target.closest('.task-name-inp')===inp && document.activeElement===inp) return;
-    swStart(e.clientX,e.clientY);
-    const onMove=me=>swMove(me.clientX,me.clientY,me);
-    const onUp=()=>{ swEnd(); window.removeEventListener('mousemove',onMove); window.removeEventListener('mouseup',onUp); };
-    window.addEventListener('mousemove',onMove);
-    window.addEventListener('mouseup',onUp);
-  });
-
-  row.addEventListener('click', e=>{
-    if(swFired) return; // swipe already handled entering selection mode
-    if(e.target.closest('.task-drag-handle')) return; // handle owns its own gesture
-    if(selMode) toggleSelect(t.id);
-  });
-
-  row.append(left,nameWrapRef,durWrapContainer,dragHandle);
+  row.append(left,nameWrapRef,durWrapContainer);
   return row;
 }
-
-// (task drag&drop removed — use the ↑/↓ buttons in selection mode to reorder tasks)
 
 // ── ADD TASK ─────────────────────────────────────────────────────
 function addTask(){
   if(selMode)return;
-  tasks.push({id:uid(),name:'',mins:15,colorId:defaultColorId});
+  tasks.push(createBlankTask(tasks.at(-1)));
   save();renderTaskList();
   setTimeout(()=>{
     const rows=document.querySelectorAll('.task-row');
@@ -941,7 +990,7 @@ function clearAll(){
   if(!confirm('Очистити всі задачі?'))return;
   tasks=[];
   resetTimelineState();
-  save();exitSelMode();renderTaskList();renderEmptyTimeline('Подію очищено');closeMenu();
+  save();exitSelMode();renderTaskList();renderEmptyTimeline('Подію очищено');
 }
 
 // ── PRESETS ──────────────────────────────────────────────────────
@@ -950,7 +999,6 @@ let editingPreset=null; // preset being edited (or null = new)
 
 function openPresets(mode='manage'){
   presetsMode=mode;
-  closeMenu();
   document.getElementById('presetsSheetTitle').textContent=mode==='pick'?'Вибрати пресет':'Пресети';
   renderPresetList();
   document.getElementById('presetsSheet').classList.add('open');
@@ -1022,7 +1070,7 @@ let presetEditTasks=[];
 function openPresetEdit(p){
   editingPreset=p;
   // new preset: start with one empty task; existing: copy its tasks
-  presetEditTasks=p?JSON.parse(JSON.stringify(p.tasks)):[{id:uid(),name:'',mins:15,colorId:defaultColorId}];
+  presetEditTasks=p?JSON.parse(JSON.stringify(p.tasks)):[createBlankTask()];
   document.getElementById('presetEditName').value=p?p.name:'';
   renderPresetEditList();
   document.getElementById('presetEditSheet').classList.add('open');
@@ -1042,7 +1090,7 @@ function renderPresetEditList(){
     dot.style.background=cHex(t.colorId);
     dot.addEventListener('click',()=>openColorSheet('preset_'+t.id));
 
-    const inp=document.createElement('input');inp.className='preset-edit-inp';
+    const inp=document.createElement('input');inp.className='preset-edit-inp';inp.autocomplete='off';
     inp.placeholder='Задача...';inp.value=t.name;
     inp.addEventListener('input',e=>{t.name=e.target.value});
 
@@ -1067,7 +1115,7 @@ function renderPresetEditList(){
 }
 
 function addPresetTask(){
-  presetEditTasks.push({id:uid(),name:'',mins:15,colorId:defaultColorId});
+  presetEditTasks.push(createBlankTask(presetEditTasks.at(-1)));
   renderPresetEditList();
   setTimeout(()=>{
     const inps=document.querySelectorAll('.preset-edit-inp');
@@ -1092,10 +1140,20 @@ function savePresetEdit(){
 
 // ── BUILD TIMELINE ───────────────────────────────────────────────
 function buildTimeline(){
+  const namedTasks=tasks.filter(task=>task.name?.trim());
+  if(namedTasks.length!==tasks.length){
+    pushHistory();
+    tasks=namedTasks;
+    renderTaskList();
+    if(!tasks.length){
+      tlOrder=[];tlCollapsed={};tlSelected=null;
+      save();
+      renderEmptyTimeline();
+    }
+  }
+  if(!tasks.length){showToast('Спочатку додай задачі з назвами');return;}
   if(planMode==='deadline')dlName=document.getElementById('dlName').value.trim()||'Подія';
   else startAt=nowMin()+(startImmediately?1:5);
-  save();
-  if(!tasks.length){showToast('Спочатку додай задачі');return}
   const seen=[];tasks.forEach(t=>{if(!seen.includes(t.colorId))seen.push(t.colorId)});
   tlOrder=seen;tlCollapsed={};tlSelected=null;save();
   switchTab('tl',document.querySelector('[data-tab="tl"]'));
@@ -1208,11 +1266,18 @@ function renderTimeline(){
     const subList=g.tasks.map((t,idx)=>{
       const tStart=taskCur;
       taskCur+=t.mins;
+      const active=t.id===activeTaskId;
+      const showProgress=active&&showTimelineProgress;
+      const elapsed=showProgress?fwdDiff(tStart,nowM):0;
       const nextIsNow=g.tasks[idx+1]&&g.tasks[idx+1].id===activeTaskId;
-      return `<div class="tl-task-row${t.id===activeTaskId?' tl-now':''}${nextIsNow?' before-now':''}">
+      return `<div class="tl-task-row${active?' tl-now':''}${showProgress?' has-progress':''}${nextIsNow?' before-now':''}">
         <span class="tl-task-start">${m2t(tStart)}</span>
         <span class="tl-task-name">${escH(t.name)||'Задача'}</span>
         <span class="tl-task-dur">${fmtM(t.mins)}</span>
+        ${showProgress?`<div class="tl-task-progress">
+          <progress aria-label="Минуло часу" max="${t.mins}" value="${elapsed}"></progress>
+          <span>Ще ${fmtM(t.mins-elapsed)}</span>
+        </div>`:''}
       </div>`;
     }).join('');
 
@@ -1223,23 +1288,19 @@ function renderTimeline(){
     blk.style.setProperty('--group-color',g.hex);
     blk.innerHTML=`<div class="tl-inner">
       <div class="tl-top">
-        <div>
-          <div class="tl-title-row">
-            <div class="tl-time">${m2t(gStart)}</div>
-            <input class="tl-name-inp" data-cid="${g.colorId}" value="${escH(groupNames[g.colorId]||'')}" placeholder="${colorName}" maxlength="24">
-          </div>
-          <div class="tl-dur-label">${fmtM(gTot)}</div>
+        <div class="tl-title-row">
+          <div class="tl-time">${m2t(gStart)}</div>
+          <input class="tl-name-inp" autocomplete="off" data-cid="${g.colorId}" value="${escH(groupNames[g.colorId]||'')}" placeholder="${colorName}" maxlength="24">
         </div>
-        <div class="tl-actions">
-          <button class="tl-act tl-drag" aria-label="Перемістити групу">⠿</button>
-          <button class="tl-act tl-del" aria-label="Видалити групу">✕</button>
-        </div>
+        <div class="tl-dur-label">${fmtM(gTot)}</div>
+        <button class="tl-toggle" aria-expanded="${!isCol}" aria-label="${isCol?'Розгорнути блок':'Згорнути блок'}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 10 4-4 4 4"/></svg></button>
+      </div>
+      <div class="tl-actions">
+        <button class="tl-act tl-drag" aria-label="Перемістити групу">⠿</button>
+        <button class="tl-act tl-del" aria-label="Видалити групу">✕</button>
       </div>
       <div class="tl-tasks-wrap"><div class="tl-tasks-inner" style="max-height:${tasksMaxH}px"><div class="tl-tasks">${subList}</div></div></div>
-      <div class="tl-summary"><div class="tl-summary-inner"><div class="tl-summary-text">${g.tasks.length} ${taskWord(g.tasks.length)} · ${fmtM(gTot)}</div></div></div>
-      <div class="tl-foot">
-        <button class="tl-toggle" aria-label="${isCol?'Розгорнути блок':'Згорнути блок'}">${isCol?'⤢':'згорнути'}</button>
-      </div>
+      <div class="tl-summary"><div class="tl-summary-inner"><div class="tl-summary-text">${g.tasks.length} ${taskWord(g.tasks.length)}</div></div></div>
     </div>`;
 
     const nameInp=blk.querySelector('.tl-name-inp');
@@ -1284,7 +1345,7 @@ function renderTimeline(){
       save();
       setToggleSpeed();
       blk.classList.toggle('collapsed',willCollapse);
-      tog.textContent=willCollapse?'⤢':'згорнути';
+      tog.setAttribute('aria-expanded',String(!willCollapse));
       tog.setAttribute('aria-label',willCollapse?'Розгорнути блок':'Згорнути блок');
       if(!willCollapse)setTimeout(checkClip,parseFloat(wrapEl0?.style.transitionDuration)||340);
     });
@@ -1294,7 +1355,7 @@ function renderTimeline(){
         save();
         setToggleSpeed();
         blk.classList.remove('collapsed');
-        if(tog){tog.textContent='згорнути';tog.setAttribute('aria-label','Згорнути блок')}
+        if(tog){tog.setAttribute('aria-expanded','true');tog.setAttribute('aria-label','Згорнути блок')}
         setTimeout(checkClip,parseFloat(wrapEl0?.style.transitionDuration)||340);
       }
     });
@@ -1375,7 +1436,7 @@ function renderTimeline(){
 
   const cap=document.createElement('div');cap.className='tl-cap';
   const capLabel=planMode==='start'?'Завершення':'Дедлайн';
-  cap.innerHTML=`<div><div class="tl-cap-lbl">${capLabel}</div><div class="tl-cap-name">${escH(endName)}</div></div><div class="tl-cap-time">${m2t(endM)}</div>`;
+  cap.innerHTML=`<div><div class="tl-cap-time">${m2t(endM)}</div><div class="tl-cap-lbl">${capLabel}</div></div><div class="tl-cap-name">${escH(endName)}</div>`;
   container.appendChild(cap);
 }
 
@@ -1405,6 +1466,7 @@ document.getElementById('dlName').addEventListener('input',e=>{dlName=e.target.v
 // ── CUSTOM TIME PICKER ────────────────────────────────────────────
 function updateDlTimeDisplay(){
   document.getElementById('dlTimeDisplay').textContent=dlTime;
+  updateStartModePreview();
 }
 
 function openTimePicker(){
@@ -1599,12 +1661,10 @@ function exportJSON(){
   a.download=`${safeName}_${dlTime.replace(':','-')}.json`;
   a.click();
   URL.revokeObjectURL(url);
-  closeMenu();
 }
 
 // ── EXPORT / IMPORT ──────────────────────────────────────────────
 function triggerImport(){
-  closeMenu();
   document.getElementById('importFileInput').value='';
   document.getElementById('importFileInput').click();
 }
@@ -1646,7 +1706,9 @@ function importJSON(e){
   };
   reader.readAsText(file);
 }
-load();applyTheme();applyNumbering();applyPlanMode();renderTaskList();
+setupTaskDrag();
+setupPlanTimeButton();
+load();applyTheme();applyNumbering();applyBareMinutesSetting();applyPlanMode();renderTaskList();
 updateDlTimeDisplay();
 document.getElementById('dlName').value=dlName;
 setInterval(updateStartModePreview,10000);

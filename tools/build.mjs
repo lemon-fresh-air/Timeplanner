@@ -15,7 +15,7 @@ const output = template
   .replace('{{SCRIPT}}', script)
   .replace('{{PWA_HEAD}}', `
 <link rel="manifest" href="./manifest.webmanifest">
-<meta name="theme-color" content="#F2F1ED">
+<meta name="theme-color" content="#f6f5f3">
 <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">`)
   .replace('{{PWA_SW_REGISTRATION}}', `
 <aside id="app-update" hidden>

@@ -4,7 +4,7 @@ html,body{overflow:auto}
 .desktop-heading{display:flex;align-items:baseline;gap:18px;padding:27px 16px 7px}
 .desktop-heading h1{font-size:clamp(26px,2.2vw,38px);line-height:1.1;letter-spacing:-.045em;font-weight:800}
 .desktop-heading span{color:var(--text2);font-size:14px}
-.tab:hover,.menu-btn:hover,.dd-item:hover,.add-task-btn:hover,.preset-item:hover{background:var(--border);color:var(--text)}
+.tab:hover,.menu-btn:hover,.settings-row:hover,.add-task-btn:hover,.preset-item:hover{background:var(--border);color:var(--text)}
 .task-row:hover{background:var(--surface2)}
 .task-row.selected:hover{background:color-mix(in srgb,var(--task-color,#D4A017) 10%,var(--surface2))}
 .task-del:hover,.preset-del:hover{background:#FFE5E5;color:#D63031}
@@ -29,8 +29,6 @@ html,body{overflow:auto}
   .panel::-webkit-scrollbar{width:8px}
   .panel::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px}
   .panel-title{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);font-weight:800;margin:0 0 12px 3px}
-  .plan-mode-switch,.start-card{margin-left:0;margin-right:0;width:100%}
-  .dl-card{margin-left:0;margin-right:0}
   #panel-plan{display:flex;flex-direction:column}
   #panel-plan.active{min-height:0}
   .build-sticky{padding-bottom:10px}
