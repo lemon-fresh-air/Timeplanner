@@ -54,7 +54,7 @@ if ('serviceWorker' in navigator) {
 `);
 
 if (process.argv.includes('--verify')) {
-  const required = ['manifest.webmanifest', "serviceWorker.register('./sw.js'", 'Почати зараз'];
+  const required = ['manifest.webmanifest', "serviceWorker.register('./sw.js'", 'id="planModeDialog"'];
   if (required.some((value) => !output.includes(value))) {
     throw new Error('The PWA build is missing a required integration.');
   }

@@ -19,29 +19,30 @@
     <div class="dl-card">
       <div class="dl-left" id="deadlinePlan">
         <div class="dl-eyebrow">До події</div>
-        <input class="dl-name-inp" id="dlName" autocomplete="off" aria-label="Назва події" placeholder="Куди треба потрапити?">
+        <button class="dl-name-toggle" id="dlNameToggle" type="button" aria-controls="dlNameForm" aria-expanded="false">＋ Додати назву</button>
       </div>
       <div class="dl-left" id="startPlan" hidden>
-        <label class="start-now-check">
-          <input type="checkbox" id="startNowCheck" onchange="setStartImmediately(this.checked)">
-          <span>Почати зараз</span>
-        </label>
+        <div class="dl-eyebrow" id="startModeLabel">Почати о</div>
         <div class="start-result" id="startModeFinish"></div>
       </div>
-      <button class="dl-time-btn" id="dlTimeBtn" type="button" aria-keyshortcuts="Shift+Enter" title="Довге натискання або Shift+Enter перемикає режим">
+      <button class="dl-time-btn" id="dlTimeBtn" type="button" aria-haspopup="dialog" aria-keyshortcuts="Shift+Enter" title="Довге натискання або Shift+Enter відкриває режими планування">
         <span id="dlTimeDisplay">18:00</span>
         <span id="startModeTime" hidden>—</span>
       </button>
     </div>
+    <form class="dl-name-form" id="dlNameForm" hidden>
+      <input class="dl-name-inp" id="dlName" autocomplete="off" enterkeyhint="done" aria-label="Назва події" placeholder="Назва події">
+      <button type="submit">Готово</button>
+    </form>
 
     <!-- Task card -->
     <div class="sel-bar" id="selBar" hidden>
       <button class="sel-action sel-icon" type="button" aria-label="Завершити виділення" title="Завершити виділення" onclick="exitSelMode()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>
       <span class="sel-count" id="selCount" role="status"></span>
-      <div class="sel-actions" role="group" aria-label="Дії з вибраними задачами">
+      <div class="sel-actions" role="group" aria-label="Дії з вибраними завданнями">
         <button class="sel-action sel-icon" type="button" aria-label="Змінити колір" title="Змінити колір" aria-haspopup="dialog" onclick="openColorSheet('bulk')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18h1a1.5 1.5 0 0 0 1.1-2.5 1.5 1.5 0 0 1 1.1-2.5H17a5 5 0 0 0 5-5 9 9 0 0 0-10-8Z"/><path d="M7 11h.01M10 7h.01M15 7h.01M18 11h.01"/></svg></button>
         <button class="sel-action sel-icon" type="button" aria-label="Змінити тривалість" title="Змінити тривалість" aria-haspopup="dialog" onclick="openBulkDuration()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
-        <button class="sel-action sel-icon sel-del-btn" type="button" aria-label="Видалити вибрані задачі" title="Видалити вибрані задачі" onclick="bulkDelete()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 6l1 15h10l1-15M9 3h6"/></svg></button>
+        <button class="sel-action sel-icon sel-del-btn" type="button" aria-label="Видалити вибрані завдання" title="Видалити вибрані завдання" onclick="bulkDelete()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 6l1 15h10l1-15M9 3h6"/></svg></button>
       </div>
     </div>
     <div class="task-card" id="taskCard">
@@ -56,7 +57,7 @@
     </div>
 
     <div class="build-sticky">
-      <button type="button" class="add-task-fab" aria-label="Додати задачу" title="Додати задачу" onclick="addTask()">
+      <button type="button" class="add-task-fab" aria-label="Додати завдання" title="Додати завдання" onclick="addTask()">
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>
       </button>
       <button class="build-btn" onclick="buildTimeline()">Зібрати таймлайн →</button>
@@ -83,7 +84,7 @@
 
 </div><!-- /scroll -->
 <nav class="tabs" aria-label="Навігація">
-  <button class="tab active" data-tab="plan" onclick="switchTab('plan',this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg><span>Задачі<span class="topbar-sub" id="totalLabel"></span></span></button>
+  <button class="tab active" data-tab="plan" onclick="switchTab('plan',this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg><span>Завдання<span class="topbar-sub" id="totalLabel"></span></span></button>
   <button class="tab" data-tab="tl" onclick="switchTab('tl',this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Таймлайн</span></button>
   <div class="nav-settings">
     <button class="menu-btn" id="menuBtn" type="button" aria-controls="settingsScreen" onclick="openSettings()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h4l.6 2.2 1.4.8 2.2-.6 2 3.5-1.6 1.6v1.6l1.6 1.6-2 3.5-2.2-.6-1.4.8L14 20h-4l-.6-2.1-1.4-.8-2.2.6-2-3.5 1.6-1.6V11L3.8 9.4l2-3.5L8 6.5l1.4-.8z"/><circle cx="12" cy="11.5" r="2.5"/></svg><span>Налаштування</span></button>
@@ -118,15 +119,15 @@
   <div class="settings-group">
     <h2>Планування</h2>
     <div class="settings-card">
-      <button class="settings-row" type="button" onclick="togglePlanMode()" title="Режим також можна змінити довгим натисканням на час">Режим <span id="planModeSetting" class="settings-value"></span></button>
-      <button class="settings-row" onclick="toggleNumbering()"><span>🔢</span> Нумерація задач<span id="ddNumCheck" class="settings-value"></span></button>
+      <button class="settings-row" type="button" onclick="openPlanMode(this)" aria-haspopup="dialog">Режим <span id="planModeSetting" class="settings-value"></span></button>
+      <button class="settings-row" onclick="toggleNumbering()"><span>🔢</span> Нумерація завдань<span id="ddNumCheck" class="settings-value"></span></button>
       <button class="settings-row" id="bareMinutesSetting" aria-pressed="false" onclick="toggleBareMinutes()">Числа без «хв» як тривалість<span id="bareMinutesCheck" class="settings-value" aria-hidden="true"></span></button>
       <label class="settings-row theme-setting">
-        <span>Прогрес активної задачі</span>
+        <span>Прогрес активного завдання</span>
         <input type="checkbox" role="switch" id="timelineProgressSetting" checked>
       </label>
       <button class="settings-row" onclick="openPresets('manage')"><span>📋</span> Пресети</button>
-      <button class="settings-row" onclick="openColorSheet('default')">Колір першої задачі</button>
+      <button class="settings-row" onclick="openColorSheet('default')">Колір першого завдання</button>
       <button class="settings-row" onclick="sortByColor()"><span>🎨</span> Сортувати по кольору</button>
       <button class="settings-row" id="ddUndo" onclick="undoAction();closeSettings()" style="display:none"><span>↩</span><span id="ddUndoText"> Скасувати дію</span></button>
     </div>
@@ -144,6 +145,31 @@
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
 </section>
 <!-- TIME PICKER SHEET -->
+<dialog class="plan-mode-dialog" id="planModeDialog" aria-labelledby="planModeTitle">
+  <form id="planModeForm" method="dialog">
+    <header><h2 id="planModeTitle">Режим планування</h2><button type="button" id="planModeClose" aria-label="Закрити">×</button></header>
+    <div class="plan-mode-row">
+      <label><input type="radio" name="mode" value="deadline">Встигнути до</label>
+      <input type="time" id="planDeadline" aria-label="Час завершення" step="60" hidden>
+    </div>
+    <div class="plan-mode-row">
+      <label><input type="radio" name="mode" value="clock">Почати о</label>
+      <input type="time" id="planClock" aria-label="Час початку" step="60" hidden>
+    </div>
+    <div class="plan-mode-row">
+      <label><input type="radio" name="mode" value="delay">Почати через</label>
+      <button type="button" id="planDelayToggle" aria-label="Змінити затримку старту" aria-controls="planDelayOptions" aria-expanded="false" hidden></button>
+    </div>
+    <div class="plan-delay-options" id="planDelayOptions" hidden>
+      <button type="button" data-minutes="1">1</button><button type="button" data-minutes="5">5</button>
+      <button type="button" data-minutes="10">10</button><button type="button" data-minutes="15">15</button>
+      <button type="button" data-minutes="30">30</button><button type="button" id="planCustomDelayToggle" aria-controls="planCustomDelay" aria-expanded="false">Інше</button>
+    </div>
+    <label class="plan-custom-delay" id="planCustomDelay" hidden>Хвилини <input type="number" id="planDelay" inputmode="numeric" min="1" max="1439" step="1" enterkeyhint="done"></label>
+    <button class="plan-mode-confirm" type="submit">Готово</button>
+  </form>
+</dialog>
+
 <div class="sheet-overlay" id="timePickerSheet" onclick="closeTimePicker(event)">
   <div class="sheet" style="padding-bottom:calc(24px + env(safe-area-inset-bottom))">
     <div class="sheet-handle"></div>
@@ -179,7 +205,7 @@
 
 <dialog id="bulkDurationDialog" class="bulk-duration-dialog" aria-labelledby="bulkDurationTitle">
   <form id="bulkDurationForm">
-    <h2 id="bulkDurationTitle" class="sheet-title">Тривалість вибраних задач</h2>
+    <h2 id="bulkDurationTitle" class="sheet-title">Тривалість вибраних завдань</h2>
     <label for="bulkDurationInput">Хвилини</label>
     <input id="bulkDurationInput" autocomplete="off" type="number" inputmode="numeric" min="5" step="5" required autofocus>
     <div class="bulk-duration-actions">
@@ -196,7 +222,7 @@
     <div class="sheet-title" id="sheetTitle">Колір</div>
     <div class="color-grid" id="colorGrid"></div>
     <button class="add-task-btn" id="newColorPill" onclick="openColorSheet('default')">
-      Колір першої задачі · <span id="newColorName"></span><span id="newColorDot" class="new-dot"></span>
+      Колір першого завдання · <span id="newColorName"></span><span id="newColorDot" class="new-dot"></span>
     </button>
   </div>
 </div>
@@ -222,19 +248,19 @@
       <button class="sel-action sel-ok-btn" onclick="savePresetEdit()">Зберегти</button>
     </div>
     <div id="presetEditTaskList" style="display:flex;flex-direction:column;gap:2px;margin-bottom:10px"></div>
-    <button class="add-task-btn" style="padding-left:4px;color:var(--text3);font-size:13px" onclick="addPresetTask()">＋ Ще одна задача в пресет</button>
+    <button class="add-task-btn" style="padding-left:4px;color:var(--text3);font-size:13px" onclick="addPresetTask()">＋ Ще одне завдання в пресет</button>
   </div>
 </div>
 
 <div class="toast" id="toast"></div>
-<div class="undo-toast" id="undoToast">
+<div class="undo-toast" id="undoToast" inert>
   <div class="undo-timer">
     <svg width="36" height="36" viewBox="0 0 36 36">
       <circle cx="18" cy="18" r="14" stroke="rgba(255,255,255,.15)" stroke-width="3" fill="none"/>
       <circle class="undo-timer-ring" id="undoRing" cx="18" cy="18" r="14"/>
     </svg>
   </div>
-  <span class="undo-msg" id="undoMsg"></span>
+  <span class="undo-msg" id="undoMsg" role="status"></span>
   <button class="undo-btn" onclick="undoLastDeletion()">Скасувати</button>
 </div>
 

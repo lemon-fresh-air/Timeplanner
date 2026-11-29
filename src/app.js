@@ -22,7 +22,8 @@ function buttonAccentTextColor(hex){
 
 // ── STATE ────────────────────────────────────────────────────────
 // task: {id, name, mins, colorId}
-let tasks=[], presets=[], dlTime='18:00', dlName='', planMode='deadline', startAt=null, startImmediately=false;
+let tasks=[], presets=[], dlTime='18:00', dlName='', planMode='deadline', startAt=null;
+let startClock='', startDelay=5, startTimestamp=null;
 let defaultColorId='c5'; // yellow
 let selMode=false, selectedIds=new Set();
 let tlOrder=[], tlCollapsed={}, tlSelected=null, tlDragSrc=null, groupNames={};
@@ -34,16 +35,19 @@ function createBlankTask(previous){
 
 // ── PERSIST ──────────────────────────────────────────────────────
 function save(){
-  localStorage.setItem('kmt6',JSON.stringify({tasks,presets,dlTime,dlName,planMode,startAt,startImmediately,defaultColorId,tlOrder,tlCollapsed,groupNames}));
+  localStorage.setItem('kmt6',JSON.stringify({tasks,presets,dlTime,dlName,planMode,startAt,startClock,startDelay,startTimestamp,defaultColorId,tlOrder,tlCollapsed,groupNames}));
 }
 function load(){
   try{
     const d=JSON.parse(localStorage.getItem('kmt6')||'{}');
     tasks=d.tasks||[];presets=d.presets||defPresets();
     dlTime=d.dlTime||'18:00';dlName=d.dlName||'';
-    planMode=d.planMode==='start'?'start':'deadline';
+    planMode=d.planMode==='clock'?'clock':['start','delay'].includes(d.planMode)?'delay':'deadline';
     startAt=Number.isInteger(d.startAt)?d.startAt:null;
-    startImmediately=Boolean(d.startImmediately);
+    startClock=/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(d.startClock)?d.startClock:'';
+    if(planMode==='clock'&&!startClock)planMode='delay';
+    startDelay=Number.isInteger(d.startDelay)&&d.startDelay>=1&&d.startDelay<=1439?d.startDelay:d.startImmediately?1:5;
+    startTimestamp=Number.isFinite(d.startTimestamp)?d.startTimestamp:null;
     defaultColorId=d.defaultColorId||'c5';
     tlOrder=d.tlOrder||[];tlCollapsed=d.tlCollapsed||{};
     groupNames=d.groupNames||{};
@@ -205,6 +209,7 @@ timelineProgressSetting.addEventListener('change',()=>{
   if(tlTickInterval)renderTimeline();
 });
 function switchTab(tab,el){
+  if(tab!=='tl')timelineShift=null;
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   el.classList.add('active');
@@ -212,7 +217,7 @@ function switchTab(tab,el){
   if(tab==='tl'){
     renderTimeline();
     if(tlTickInterval)clearInterval(tlTickInterval);
-    tlTickInterval=setInterval(renderTimeline,30000);
+    tlTickInterval=setInterval(refreshTimeline,30000);
   } else if(tlTickInterval){
     clearInterval(tlTickInterval);
     tlTickInterval=null;
@@ -226,10 +231,10 @@ const m2t=m=>{m=((m%1440)+1440)%1440;return`${String(Math.floor(m/60)).padStart(
 const fmtM=m=>m<60?`${m}хв`:m%60?`${Math.floor(m/60)}г ${m%60}хв`:`${Math.floor(m/60)}год`;
 function taskWord(n){
   const n10=n%10,n100=n%100;
-  if(n100>=11&&n100<=14)return'задач';
-  if(n10===1)return'задача';
-  if(n10>=2&&n10<=4)return'задачі';
-  return'задач';
+  if(n100>=11&&n100<=14)return'завдань';
+  if(n10===1)return'завдання';
+  if(n10>=2&&n10<=4)return'завдання';
+  return'завдань';
 }
 
 function updateTotalLabel(){
@@ -239,33 +244,142 @@ function updateTotalLabel(){
 }
 
 const planTimeButton=document.getElementById('dlTimeBtn');
-function togglePlanMode(){
-  planMode=planMode==='start'?'deadline':'start';
-  save();applyPlanMode();
+const planModeLabels={deadline:'Встигнути до',clock:'Почати о',delay:'Почати через'};
+const planModeDialog=document.getElementById('planModeDialog');
+const planModeForm=document.getElementById('planModeForm');
+const planDeadlineInput=document.getElementById('planDeadline');
+const planClockInput=document.getElementById('planClock');
+const planDelayToggle=document.getElementById('planDelayToggle');
+const planDelayOptions=document.getElementById('planDelayOptions');
+const planCustomDelay=document.getElementById('planCustomDelay');
+const planCustomDelayToggle=document.getElementById('planCustomDelayToggle');
+const planDelayInput=document.getElementById('planDelay');
+let planModeTrigger, planViewportHeight;
+
+function syncPlanViewport(){
+  if(!planModeDialog.open)return;
+  const viewport=window.visualViewport;
+  const height=viewport?.height??window.innerHeight;
+  const top=viewport?.offsetTop??0;
+  planModeDialog.style.setProperty('--plan-top',`${top}px`);
+  planModeDialog.style.setProperty('--plan-height',`${height}px`);
+  planModeDialog.style.setProperty('--plan-bottom',`${Math.max(0,window.innerHeight-top-height)}px`);
+  const keyboardOpen=planViewportHeight-height>100;
+  planModeDialog.classList.toggle('keyboard-open',keyboardOpen);
+  const active=document.activeElement;
+  if(keyboardOpen&&planModeForm.contains(active)&&active.matches('input:not([type=radio])')){
+    active.scrollIntoView({block:'nearest'});
+  }
 }
-function setStartImmediately(checked){
-  startImmediately=checked;
-  save();applyPlanMode();
+
+function showPlanDelayOptions(show){
+  planDelayOptions.hidden=!show;
+  planDelayToggle.setAttribute('aria-expanded',String(show));
+  if(!show){
+    planCustomDelay.hidden=true;
+    planCustomDelayToggle.setAttribute('aria-expanded','false');
+  }
+}
+
+function updatePlanModeForm(){
+  const mode=planModeForm.elements.mode.value;
+  planDeadlineInput.hidden=mode!=='deadline';
+  planDeadlineInput.required=mode==='deadline';
+  planClockInput.hidden=mode!=='clock';
+  planClockInput.required=mode==='clock';
+  planDelayToggle.hidden=mode!=='delay';
+  planDelayInput.disabled=mode!=='delay';
+  planDelayInput.required=mode==='delay';
+  if(mode!=='delay')showPlanDelayOptions(false);
+  const delay=planDelayInput.value;
+  planDelayToggle.textContent=delay?`${delay} хв`:'Хвилини';
+  planDelayOptions.querySelectorAll('[data-minutes]').forEach(button=>{
+    button.setAttribute('aria-pressed',String(button.dataset.minutes===delay));
+  });
+}
+
+function openPlanMode(trigger=planTimeButton){
+  if(planModeDialog.open)return;
+  planModeTrigger=trigger;
+  planViewportHeight=window.visualViewport?.height??window.innerHeight;
+  planModeForm.elements.mode.value=planMode;
+  planDeadlineInput.value=dlTime;
+  planClockInput.value=startClock||m2t(nowMin()+5);
+  planDelayInput.value=startDelay;
+  showPlanDelayOptions(false);
+  updatePlanModeForm();
+  planModeDialog.showModal();
+  syncPlanViewport();
+}
+
+planModeForm.addEventListener('change',updatePlanModeForm);
+planDelayInput.addEventListener('input',updatePlanModeForm);
+planDelayInput.addEventListener('invalid',()=>{
+  showPlanDelayOptions(true);
+  planCustomDelay.hidden=false;
+  planCustomDelayToggle.setAttribute('aria-expanded','true');
+});
+planDelayToggle.addEventListener('click',()=>showPlanDelayOptions(planDelayOptions.hidden));
+planDelayOptions.addEventListener('click',event=>{
+  const minutes=event.target.closest('[data-minutes]')?.dataset.minutes;
+  if(!minutes)return;
+  planDelayInput.value=minutes;
+  updatePlanModeForm();
+  showPlanDelayOptions(false);
+  planDelayToggle.focus();
+});
+planCustomDelayToggle.addEventListener('click',()=>{
+  planCustomDelay.hidden=false;
+  planCustomDelayToggle.setAttribute('aria-expanded','true');
+  planDelayInput.focus();
+  planDelayInput.select();
+});
+planModeForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  const mode=planModeForm.elements.mode.value;
+  const clock=planClockInput.value;
+  const delay=Number(planDelayInput.value);
+  if(mode!==planMode||(mode==='clock'&&clock!==startClock)||(mode==='delay'&&delay!==startDelay)){
+    startAt=null;
+    startTimestamp=null;
+  }
+  planMode=mode;
+  if(mode==='deadline')dlTime=planDeadlineInput.value;
+  if(mode==='clock')startClock=clock;
+  if(mode==='delay')startDelay=delay;
+  save();
+  applyPlanMode();
+  updateDlTimeDisplay();
+  planModeDialog.close();
+});
+document.getElementById('planModeClose').addEventListener('click',()=>planModeDialog.close());
+planModeDialog.addEventListener('close',()=>planModeTrigger?.focus({preventScroll:true}));
+window.visualViewport?.addEventListener('resize',syncPlanViewport);
+window.visualViewport?.addEventListener('scroll',syncPlanViewport);
+window.addEventListener('resize',syncPlanViewport);
+
+function plannedStart(now){
+  return startAt??(planMode==='clock'&&startClock?t2m(startClock):now+startDelay);
 }
 function applyPlanMode(){
-  const starting=planMode==='start';
+  const starting=planMode!=='deadline';
+  if(starting)closeDeadlineName();
   document.getElementById('deadlinePlan').hidden=starting;
   document.getElementById('dlTimeDisplay').hidden=starting;
   document.getElementById('startPlan').hidden=!starting;
   document.getElementById('startModeTime').hidden=!starting;
-  document.getElementById('planModeSetting').textContent=starting?'Від старту':'До події';
-  document.getElementById('startNowCheck').checked=startImmediately;
+  document.getElementById('planModeSetting').textContent=planModeLabels[planMode];
+  document.getElementById('startModeLabel').textContent=planMode==='delay'?`Почати через ${startDelay} хв`:'Почати о';
   updateStartModePreview();
 }
 function updateStartModePreview(){
-  const buffer=startImmediately?1:5;
-  const start=startAt??nowMin()+buffer;
+  const start=plannedStart(nowMin());
   const total=tasks.reduce((sum,task)=>sum+task.mins,0);
   const startTime=document.getElementById('startModeTime');
   startTime.textContent=m2t(start);
   document.getElementById('startModeFinish').textContent=(total?'Фініш о '+m2t(start+total):'Від старту');
-  const description=planMode==='start'
-    ?'Старт о '+startTime.textContent+'. Змінити затримку старту'
+  const description=planMode!=='deadline'
+    ?'Старт о '+startTime.textContent+'. Режими планування'
     :'Час події '+dlTime+'. Встановити час';
   planTimeButton.setAttribute('aria-label',description+'. Довге натискання змінює режим');
 }
@@ -283,7 +397,7 @@ function setupPlanTimeButton(){
     const timer=setTimeout(()=>{
       suppressClick=true;
       planTimeButton.setPointerCapture(event.pointerId);
-      togglePlanMode();
+      openPlanMode();
     },650);
     press={id:event.pointerId,x:event.clientX,y:event.clientY,timer};
   });
@@ -299,12 +413,12 @@ function setupPlanTimeButton(){
   planTimeButton.addEventListener('click',event=>{
     if(event.detail&&suppressClick){suppressClick=false;return;}
     if(planMode==='deadline')openTimePicker();
-    else setStartImmediately(!startImmediately);
+    else openPlanMode();
   });
   planTimeButton.addEventListener('keydown',event=>{
     if(event.key!=='Enter'||!event.shiftKey)return;
     event.preventDefault();
-    if(!event.repeat)togglePlanMode();
+    if(!event.repeat)openPlanMode();
   });
 }
 
@@ -378,6 +492,7 @@ document.getElementById('bulkDurationForm').addEventListener('submit',event=>{
 
 function setupTaskDrag(){
   const list=document.getElementById('taskListInner');
+  const deleteThreshold=72;
   let gesture=null, suppressClick=false;
 
   function updateDrop(){
@@ -390,7 +505,7 @@ function setupTaskDrag(){
       if(y<bounds.top+edge)scrollArea.scrollTop-=10;
       else if(y>bounds.bottom-edge)scrollArea.scrollTop+=10;
     }
-    const candidates=[...list.children].filter(row=>!selectedIds.has(row.dataset.tid));
+    const candidates=[...list.querySelectorAll('.task-row')].filter(row=>!selectedIds.has(row.dataset.tid));
     const before=withinList?candidates.find(row=>{
       const rect=row.getBoundingClientRect();
       return y<rect.top+rect.height/2;
@@ -413,7 +528,7 @@ function setupTaskDrag(){
     preview.inert=true;
     const clone=row.cloneNode(true);
     preview.append(clone);
-    const sources=[...list.children].filter(item=>selectedIds.has(item.dataset.tid));
+    const sources=[...list.querySelectorAll('.task-row')].filter(item=>selectedIds.has(item.dataset.tid));
     if(sources.length>1){
       const count=document.createElement('span');
       count.className='task-drag-count';
@@ -432,11 +547,18 @@ function setupTaskDrag(){
     updateDrop();
   }
 
-  function finish(commit){
+  function finish(commit, swipeDistance=0){
     if(!gesture)return;
-    const {timer,preview,frame,sources,indicator,before,canDrop}=gesture;
+    const {timer,preview,frame,sources,indicator,before,canDrop,row,swiping}=gesture;
     gesture=null;
     clearTimeout(timer);
+    if(swiping){
+      row.parentElement.classList.remove('swiping');
+      row.style.removeProperty('--swipe-x');
+      if(commit&&swipeDistance<=-deleteThreshold&&row.isConnected&&!selMode){
+        deleteTasksWithUndo([row.dataset.tid]);
+      }
+    }
     if(!preview)return;
     cancelAnimationFrame(frame);
     preview.remove();
@@ -465,13 +587,17 @@ function setupTaskDrag(){
   list.addEventListener('pointerdown',event=>{
     const row=event.target.closest('.task-row');
     if(!row||gesture||!event.isPrimary||event.button!==0)return;
-    if(!selMode&&(event.target.closest('button,input')||
-        event.target.matches('textarea')&&event.target===document.activeElement))return;
+    const control=event.target.closest('button,input,textarea');
+    const canSwipe=!selMode&&event.pointerType==='touch'&&
+      !control?.matches('input')&&!(control?.matches('textarea')&&control===document.activeElement);
+    const canSelect=selMode||(!control?.matches('button,input')&&
+      !(control?.matches('textarea')&&control===document.activeElement));
+    if(!canSwipe&&!canSelect)return;
     const id=row.dataset.tid;
     const rect=row.getBoundingClientRect();
     gesture={row,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,
-      offsetX:event.clientX-rect.left,offsetY:event.clientY-rect.top,armed:selectedIds.has(id)};
-    if(!gesture.armed)gesture.timer=setTimeout(()=>{
+      offsetX:event.clientX-rect.left,offsetY:event.clientY-rect.top,armed:selectedIds.has(id),canSwipe};
+    if(canSelect&&!gesture.armed)gesture.timer=setTimeout(()=>{
       suppressClick=true;
       gesture.armed=true;
       if(!row.isConnected)return;
@@ -490,9 +616,24 @@ function setupTaskDrag(){
       gesture.y=event.clientY;
       return;
     }
-    if(Math.hypot(event.clientX-gesture.startX,event.clientY-gesture.startY)<8)return;
+    const dx=event.clientX-gesture.startX,dy=event.clientY-gesture.startY;
+    if(gesture.swiping){
+      gesture.row.style.setProperty('--swipe-x',`${Math.max(-gesture.row.offsetWidth,Math.min(0,dx))}px`);
+      return;
+    }
+    if(Math.hypot(dx,dy)<8)return;
     clearTimeout(gesture.timer);
-    if(!gesture.armed)return;
+    if(!gesture.armed){
+      if(gesture.canSwipe&&dx<0&&-dx>Math.abs(dy)*1.25&&gesture.row.isConnected){
+        suppressClick=true;
+        gesture.swiping=true;
+        gesture.row.setPointerCapture(event.pointerId);
+        gesture.row.parentElement.classList.add('swiping');
+        gesture.row.style.setProperty('--swipe-x',`${Math.max(-gesture.row.offsetWidth,dx)}px`);
+      }
+      gesture.canSwipe=false;
+      return;
+    }
     suppressClick=true;
     startDrag(event);
   });
@@ -504,7 +645,7 @@ function setupTaskDrag(){
       gesture.y=event.clientY;
       updateDrop();
     }
-    finish(true);
+    finish(true,event.clientX-gesture.startX);
   });
   window.addEventListener('pointercancel',event=>{
     if(gesture?.pointerId===event.pointerId)finish(false);
@@ -544,7 +685,7 @@ let colorSheetMode=''; // 'bulk' | 'default' | taskId
 function openColorSheet(mode){
   colorSheetMode=mode;
   document.getElementById('newColorPill').hidden=mode==='default';
-  const title=mode==='bulk'?'Колір для вибраних':mode==='default'?'Колір першої задачі':'Колір задачі';
+  const title=mode==='bulk'?'Колір для вибраних':mode==='default'?'Колір першого завдання':'Колір завдання';
   document.getElementById('sheetTitle').textContent=title;
   const grid=document.getElementById('colorGrid');
   grid.innerHTML='';
@@ -623,7 +764,7 @@ function undoAction(){
   tasks=snap.tasks; dlTime=snap.dlTime; dlName=snap.dlName;
   save(); renderTaskList(); updateTotalLabel();
   updateDlTimeDisplay();
-  document.getElementById('dlName').value=dlName;
+  closeDeadlineName();
   updateUndoBtn();
   showToast(actionHistory.length?`Відновлено · ще ${actionHistory.length}`:'Відновлено');
 }
@@ -638,18 +779,18 @@ function saveWithHistory(){
 // ── CLEAR EVENT ───────────────────────────────────────────────────
 function resetTimelineState(){
   groupNames={};
-  tlOrder=[];tlCollapsed={};tlSelected=null;startAt=null;
+  tlOrder=[];tlCollapsed={};tlSelected=null;startAt=null;startTimestamp=null;
   document.querySelectorAll('.tl-name-inp').forEach(input=>{input.value=''});
 }
 
 function clearEvent(){
-  if(!confirm('Очистити подію і всі задачі?')) return;
+  if(!confirm('Очистити подію і всі завдання?')) return;
   pushHistory();
   tasks=[]; dlTime='18:00'; dlName='';
   resetTimelineState();
   save(); exitSelMode(); renderTaskList();
   updateDlTimeDisplay();
-  document.getElementById('dlName').value='';
+  closeDeadlineName();
   renderEmptyTimeline('Подію очищено');
   closeSettings();
   showToast('Подію очищено');
@@ -664,38 +805,44 @@ function sortByColor(){
   tasks.sort((a,b)=>colorOrder.indexOf(a.colorId)-colorOrder.indexOf(b.colorId));
   save(); renderTaskList();
   closeSettings();
-  showToast('Задачі відсортовано по кольору');
+  showToast('Завдання відсортовано по кольору');
 }
 
-// ── DELETE WITH UNDO (kept for single/bulk delete toast) ─────────
-let undoTimer=null;
-
+// ── DELETE WITH UNDO ─────────────────────────────────────────────
 function deleteTasksWithUndo(ids){
+  const removed=tasks.flatMap((task,index)=>ids.includes(task.id)?[{task,index}]:[]);
+  if(!removed.length)return;
   pushHistory();
-  const count=ids.length;
+  const snapshot=actionHistory.at(-1);
+  const count=removed.length;
   tasks=tasks.filter(t=>!ids.includes(t.id));
-  save();renderTaskList();updateTotalLabel();
+  save();renderTaskList();
   exitSelMode();
-  clearTimeout(undoTimer);
-  showUndoToast(count===1?'Задачу видалено':`${count} задач видалено`);
-  undoTimer=setTimeout(()=>{hideUndoToast()},3200);
+  showUndoToast(count===1?'Завдання видалено':`${count} ${taskWord(count)} видалено`,()=>{
+    for(const {task,index} of removed){
+      if(!tasks.some(item=>item.id===task.id))tasks.splice(index,0,task);
+    }
+    const historyIndex=actionHistory.indexOf(snapshot);
+    if(historyIndex!==-1)actionHistory.splice(historyIndex,1);
+    save();renderTaskList();updateUndoBtn();showToast('Відновлено');
+  },3000);
 }
 
 function bulkDelete(){
   deleteTasksWithUndo([...selectedIds]);
 }
 
-function undoDelete(){
-  clearTimeout(undoTimer);
-  undoAction();
-  hideUndoToast();
-}
-
 // ── RENDER TASK LIST ─────────────────────────────────────────────
 function renderTaskList(){
   const inner=document.getElementById('taskListInner');
   inner.innerHTML='';
-  tasks.forEach((t,i)=>inner.appendChild(makeTaskRow(t,i)));
+  tasks.forEach((t,i)=>{
+    const swipeRow=document.createElement('div');swipeRow.className='task-swipe-row';
+    const reveal=document.createElement('span');reveal.className='task-delete-reveal';
+    reveal.textContent='Видалити';reveal.setAttribute('aria-hidden','true');
+    swipeRow.append(reveal,makeTaskRow(t,i));
+    inner.append(swipeRow);
+  });
   updateTotalLabel();
   updateNewColorPill();
   selectedIds=new Set(tasks.filter(t=>selectedIds.has(t.id)).map(t=>t.id));
@@ -774,24 +921,15 @@ function makeTaskRow(t,i){
     openColorSheet(t.id);
   });
 
-  // name — textarea for multiline (max 3 lines visually, then fades out)
   const inp=document.createElement('textarea');inp.className='task-name-inp';inp.autocomplete='off';
-  inp.placeholder='Задача...';inp.value=t.name;
+  inp.placeholder='Завдання...';inp.value=t.name;
   inp.rows=1;
   const nameWrapRef=document.createElement('div');nameWrapRef.className='task-name-wrap';
-  nameWrapRef.appendChild(inp);
-  const LINE_H=16*1.32;
-  const PAD_V=16; // 8px top + 8px bottom padding
-  const MAX_LINES=3;
-  const MAX_H=Math.round(LINE_H*MAX_LINES+PAD_V);
-  function autoResize(){
-    inp.style.height='auto';
-    const full=inp.scrollHeight;
-    inp.style.height=Math.min(full, MAX_H)+'px';
-    const isClamped=full>MAX_H+1;
-    inp.classList.toggle('clamped', isClamped);
-    nameWrapRef.classList.toggle('clamped', isClamped);
-  }
+  const nameSize=document.createElement('div');nameSize.className='task-name-size';
+  // Keep the final line measurable even when the name ends with a newline.
+  function syncNameSize(){nameSize.textContent=inp.value+'\u200b'}
+  syncNameSize();
+  nameWrapRef.append(nameSize,inp);
 
   // ── DURATION DETECTION ──
   let durHintEl=null, durHintMatch=null;
@@ -842,7 +980,7 @@ function makeTaskRow(t,i){
       const dv=dur.querySelector('.dur-val');
       if(dv) dv.value=mins;
       refreshDuration();
-      save();updateTotalLabel();autoResize();
+      save();updateTotalLabel();syncNameSize();
       removeDurHint();
     }
 
@@ -895,9 +1033,8 @@ function makeTaskRow(t,i){
     durHintEl._apply=applyHint;
   }
 
-  inp.addEventListener('input',e=>{t.name=e.target.value;save();autoResize();checkDurHint()});
+  inp.addEventListener('input',e=>{t.name=e.target.value;save();syncNameSize();checkDurHint()});
   inp.addEventListener('blur',()=>{ setTimeout(removeDurHint,150); });
-  requestAnimationFrame(autoResize);
   inp.addEventListener('keydown',e=>{
     if(e.key==='Enter'){
       e.preventDefault();
@@ -987,7 +1124,7 @@ function addTask(){
 
 // ── CLEAR ALL ────────────────────────────────────────────────────
 function clearAll(){
-  if(!confirm('Очистити всі задачі?'))return;
+  if(!confirm('Очистити всі завдання?'))return;
   tasks=[];
   resetTimelineState();
   save();exitSelMode();renderTaskList();renderEmptyTimeline('Подію очищено');
@@ -1023,7 +1160,7 @@ function renderPresetList(){
     item.style.cssText='display:flex;align-items:center;gap:10px;background:var(--surface2);border-radius:var(--r-sm);padding:14px 16px;margin-bottom:8px;cursor:pointer';
 
     const info=document.createElement('div');info.style.flex='1';
-    info.innerHTML=`<div class="preset-name">${p.name}</div><div style="display:flex;gap:4px;align-items:center;margin-top:5px">${dots}<span class="preset-meta" style="margin-left:4px">${p.tasks.length} задач · ${fmtM(tot)}</span></div>`;
+    info.innerHTML=`<div class="preset-name">${p.name}</div><div style="display:flex;gap:4px;align-items:center;margin-top:5px">${dots}<span class="preset-meta" style="margin-left:4px">${p.tasks.length} ${taskWord(p.tasks.length)} · ${fmtM(tot)}</span></div>`;
 
     const btns=document.createElement('div');btns.style.cssText='display:flex;gap:6px;flex-shrink:0';
 
@@ -1058,7 +1195,7 @@ function renderPresetList(){
   if(presetsMode==='manage'&&tasks.length){
     const saveBtn=document.createElement('button');
     saveBtn.style.cssText='width:100%;padding:14px;border:1.5px dashed var(--border);border-radius:var(--r-sm);background:transparent;font-size:14px;font-weight:600;color:var(--text3);cursor:pointer;font-family:var(--font);margin-top:4px';
-    saveBtn.textContent='＋ Зберегти поточні задачі як пресет';
+    saveBtn.textContent='＋ Зберегти поточні завдання як пресет';
     saveBtn.addEventListener('click',()=>openPresetEdit(null));
     list.appendChild(saveBtn);
   }
@@ -1091,7 +1228,7 @@ function renderPresetEditList(){
     dot.addEventListener('click',()=>openColorSheet('preset_'+t.id));
 
     const inp=document.createElement('input');inp.className='preset-edit-inp';inp.autocomplete='off';
-    inp.placeholder='Задача...';inp.value=t.name;
+    inp.placeholder='Завдання...';inp.value=t.name;
     inp.addEventListener('input',e=>{t.name=e.target.value});
 
     const dur=makeDurWrap(t,'mins',null);
@@ -1105,7 +1242,7 @@ function renderPresetEditList(){
     del.style.cssText='width:32px;height:32px;border-radius:8px;border:none;background:#FFE5E5;color:#D63031;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:var(--font)';
     del.textContent='✕';
     del.addEventListener('click',()=>{
-      if(presetEditTasks.length<=1){showToast('Має бути хоча б одна задача');return}
+      if(presetEditTasks.length<=1){showToast('Має бути хоча б одне завдання');return}
       presetEditTasks.splice(i,1);renderPresetEditList();
     });
 
@@ -1151,20 +1288,39 @@ function buildTimeline(){
       renderEmptyTimeline();
     }
   }
-  if(!tasks.length){showToast('Спочатку додай задачі з назвами');return;}
-  if(planMode==='deadline')dlName=document.getElementById('dlName').value.trim()||'Подія';
-  else startAt=nowMin()+(startImmediately?1:5);
+  if(!tasks.length){showToast('Спочатку додай завдання з назвами');return;}
+  if(planMode!=='deadline'){
+    const date=new Date();
+    if(planMode==='clock'){
+      const [hour,minute]=startClock.split(':').map(Number);
+      const currentMinute=date.getHours()*60+date.getMinutes();
+      date.setHours(hour,minute,0,0);
+      if(t2m(startClock)<currentMinute)date.setDate(date.getDate()+1);
+    }else{
+      date.setSeconds(0,0);
+      date.setTime(date.getTime()+startDelay*60000);
+    }
+    startAt=date.getHours()*60+date.getMinutes();
+    startTimestamp=date.getTime();
+  }
+  else if(!deadlineNameForm.hidden){
+    dlName=deadlineNameInput.value.trim();
+    closeDeadlineName();
+  }
   const seen=[];tasks.forEach(t=>{if(!seen.includes(t.colorId))seen.push(t.colorId)});
   tlOrder=seen;tlCollapsed={};tlSelected=null;save();
   switchTab('tl',document.querySelector('[data-tab="tl"]'));
 }
 
 // ── RENDER TIMELINE ──────────────────────────────────────────────
+let timelineShift=null;
+function refreshTimeline(){if(!timelineShift)renderTimeline();}
 function nowMin(){const d=new Date();return d.getHours()*60+d.getMinutes()}
 // distance forward from a to b on a 24h wraparound clock (0..1439)
 function fwdDiff(a,b){return ((b-a)%1440+1440)%1440}
 
-function renderEmptyTimeline(message='Додай задачі, щоб побудувати таймлайн'){
+function renderEmptyTimeline(message='Додай завдання, щоб побудувати таймлайн'){
+  timelineShift=null;
   document.getElementById('tlStart').textContent='—';
   document.getElementById('tlEndTime').textContent='—';
   document.getElementById('tlEndName').textContent='';
@@ -1178,17 +1334,21 @@ function renderEmptyTimeline(message='Додай задачі, щоб побуд
 }
 
 function renderTimeline(){
-  const dlM=t2m(dlTime);
+  const shift=timelineShift?.offset??0;
+  const dlM=t2m(dlTime)+shift;
   const total=tasks.reduce((s,t)=>s+t.mins,0);
   if(!tasks.length){renderEmptyTimeline();return}
   const nowM=nowMin();
-  const startM=planMode==='start'?(startAt??nowM+5):dlM-total;
-  const endM=planMode==='start'?startM+total:dlM;
-  const endName=planMode==='start'?'Завершення задач':dlName;
+  const fromStart=planMode!=='deadline';
+  const startM=fromStart?(timelineShift?.start??plannedStart(nowM))+shift:dlM-total;
+  const endM=fromStart?startM+total:dlM;
+  const endName=fromStart?'Завершення завдань':dlName;
+  const scheduled=fromStart&&startTimestamp!==null;
+  const elapsed=scheduled?Math.floor((Date.now()-startTimestamp)/60000)-shift:fwdDiff(startM,nowM);
 
   document.getElementById('tlStart').textContent=m2t(startM);
-  document.getElementById('tlStartLabel').textContent=planMode==='start'?`Старт через ${startImmediately?1:5} хв`:'Починати о';
-  document.getElementById('tlEndLabel').textContent=planMode==='start'?'Завершиш о':'Дедлайн';
+  document.getElementById('tlStartLabel').textContent=fromStart?'Старт о':'Починати о';
+  document.getElementById('tlEndLabel').textContent=fromStart?'Завершиш о':'Дедлайн';
   document.getElementById('tlEndTime').textContent=m2t(endM);
   document.getElementById('tlEndName').textContent=endName;
 
@@ -1213,7 +1373,7 @@ function renderTimeline(){
       const gtasks=tasks.filter(t=>t.colorId===cid);
       for(const t of gtasks){
         const tStart=walk,tEnd=walk+t.mins;
-        if(total>0&&fwdDiff(startM,nowM)>=fwdDiff(startM,tStart)&&fwdDiff(startM,nowM)<fwdDiff(startM,tEnd)){
+        if(total>0&&elapsed>=tStart-startM&&elapsed<tEnd-startM){
           activeTaskId=t.id;
         }
         walk+=t.mins;
@@ -1226,25 +1386,21 @@ function renderTimeline(){
   if(banner){
     banner.classList.remove('show','waiting','done');
     if(total>0){
-      const elapsed=fwdDiff(startM,nowM);
-      if(elapsed<0||nowM===startM){
-        // shouldn't happen due to wraparound, kept for safety
-      }
-      if(fwdDiff(startM,nowM)<total){
+      if(elapsed>=0&&elapsed<total){
         if(activeTaskId){
           const at=tasks.find(t=>t.id===activeTaskId);
-          banner.innerHTML=`<span class="tl-now-dot"></span>Зараз: ${escH(at?.name)||'Задача'}`;
+          banner.innerHTML=`<span class="tl-now-dot"></span>Зараз: ${escH(at?.name)||'Завдання'}`;
           banner.classList.add('show');
         }
       } else {
         // either before start (haven't reached startM yet today) or already past deadline
-        const toStart=fwdDiff(nowM,startM);
+        const toStart=scheduled?-elapsed:fwdDiff(nowM,startM);
         const sinceEnd=fwdDiff(endM,nowM);
-        if(toStart<=720){
+        if(scheduled?elapsed<0:toStart<=720){
           banner.innerHTML=`<span class="tl-now-dot"></span>Почати о ${m2t(startM)} · через ${fmtM(toStart)}`;
           banner.classList.add('show','waiting');
-        } else if(sinceEnd<=720){
-          banner.innerHTML=`<span class="tl-now-dot"></span>${planMode==='start'?'Усі задачі завершені':'Час вийшов'}`;
+        } else if(scheduled||sinceEnd<=720){
+          banner.innerHTML=`<span class="tl-now-dot"></span>${fromStart?'Усі завдання завершені':'Час вийшов'}`;
           banner.classList.add('show','done');
         }
       }
@@ -1268,15 +1424,15 @@ function renderTimeline(){
       taskCur+=t.mins;
       const active=t.id===activeTaskId;
       const showProgress=active&&showTimelineProgress;
-      const elapsed=showProgress?fwdDiff(tStart,nowM):0;
+      const taskElapsed=showProgress?elapsed-(tStart-startM):0;
       const nextIsNow=g.tasks[idx+1]&&g.tasks[idx+1].id===activeTaskId;
       return `<div class="tl-task-row${active?' tl-now':''}${showProgress?' has-progress':''}${nextIsNow?' before-now':''}">
         <span class="tl-task-start">${m2t(tStart)}</span>
-        <span class="tl-task-name">${escH(t.name)||'Задача'}</span>
+        <span class="tl-task-name">${escH(t.name)||'Завдання'}</span>
         <span class="tl-task-dur">${fmtM(t.mins)}</span>
         ${showProgress?`<div class="tl-task-progress">
-          <progress aria-label="Минуло часу" max="${t.mins}" value="${elapsed}"></progress>
-          <span>Ще ${fmtM(t.mins-elapsed)}</span>
+          <progress aria-label="Минуло часу" max="${t.mins}" value="${taskElapsed}"></progress>
+          <span>Ще ${fmtM(t.mins-taskElapsed)}</span>
         </div>`:''}
       </div>`;
     }).join('');
@@ -1435,33 +1591,138 @@ function renderTimeline(){
   });
 
   const cap=document.createElement('div');cap.className='tl-cap';
-  const capLabel=planMode==='start'?'Завершення':'Дедлайн';
-  cap.innerHTML=`<div><div class="tl-cap-time">${m2t(endM)}</div><div class="tl-cap-lbl">${capLabel}</div></div><div class="tl-cap-name">${escH(endName)}</div>`;
+  const capLabel=fromStart?'Завершення':'Дедлайн';
+  cap.innerHTML=`<div><button type="button" class="tl-cap-time" aria-label="${capLabel} о ${m2t(endM)}. Утримуй, щоб посунути час" aria-expanded="${Boolean(timelineShift)}">${m2t(endM)}</button><div class="tl-cap-lbl">${capLabel}</div></div><div class="tl-cap-name">${escH(endName)}</div>`;
   container.appendChild(cap);
+  setupTimelineShift(cap,startM-shift);
+}
+
+function setupTimelineShift(cap,start){
+  const time=cap.querySelector('.tl-cap-time');
+  const focusControl=control=>document.querySelector(`#tlGroups ${control}`)?.focus({preventScroll:true});
+  function open(){
+    if(timelineShift||!time.isConnected)return;
+    timelineShift={start,offset:0};
+    renderTimeline();
+    document.querySelector('#tlGroups .tl-shift')?.scrollIntoView({block:'nearest'});
+    focusControl('.tl-shift-minus');
+  }
+  let press;
+  const cancel=()=>{clearTimeout(press?.timer);press=null;};
+  time.addEventListener('pointerdown',event=>{
+    if(timelineShift||!event.isPrimary||event.button!==0)return;
+    time.setPointerCapture(event.pointerId);
+    press={x:event.clientX,y:event.clientY,timer:setTimeout(open,650)};
+  });
+  time.addEventListener('pointermove',event=>{
+    if(press&&Math.hypot(event.clientX-press.x,event.clientY-press.y)>=9)cancel();
+  });
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])time.addEventListener(event,cancel);
+  time.addEventListener('click',event=>{if(!event.detail)open();});
+  if(!timelineShift)return;
+  const controls=document.createElement('div');controls.className='tl-shift';
+  controls.setAttribute('role','group');controls.setAttribute('aria-label','Посунути час');
+  controls.innerHTML='<button type="button" class="tl-shift-minus">−5 хв</button><button type="button" class="tl-shift-plus">+5 хв</button><button type="button" class="tl-shift-done">Готово</button><button type="button" class="tl-shift-cancel" aria-label="Скасувати зсув">×</button>';
+  cap.append(controls);
+  controls.querySelector('.tl-shift-minus').onclick=()=>adjust(-5,'.tl-shift-minus');
+  controls.querySelector('.tl-shift-plus').onclick=()=>adjust(5,'.tl-shift-plus');
+  controls.querySelector('.tl-shift-done').onclick=()=>finish(true);
+  controls.querySelector('.tl-shift-cancel').onclick=()=>finish(false);
+  cap.addEventListener('keydown',event=>{if(event.key==='Escape')finish(false);});
+
+  function adjust(delta,control){
+    timelineShift.offset+=delta;
+    renderTimeline();
+    focusControl(control);
+  }
+  function finish(commit){
+    const draft=timelineShift;
+    timelineShift=null;
+    if(commit&&draft.offset){
+      if(planMode==='deadline')dlTime=m2t(t2m(dlTime)+draft.offset);
+      else {
+        const date=new Date();
+        date.setHours(0,draft.start,0,0);
+        if(startTimestamp===null&&draft.start<nowMin())date.setDate(date.getDate()+1);
+        startTimestamp=(startTimestamp??date.getTime())+draft.offset*60000;
+        const shifted=new Date(startTimestamp);
+        startAt=shifted.getHours()*60+shifted.getMinutes();
+        if(planMode==='clock')startClock=m2t(startAt);
+      }
+      save();updateDlTimeDisplay();
+    }
+    renderTimeline();
+    focusControl('.tl-cap-time');
+  }
 }
 
 // ── UTILS ────────────────────────────────────────────────────────
 function escH(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
-function showUndoToast(msg){
+let undoToastTimer, undoToastAction;
+function showUndoToast(msg,action,duration){
   hideUndoToast();
+  undoToastAction=action;
+  const toast=document.getElementById('undoToast');
+  toast.inert=false;
+  toast.style.setProperty('--undo-duration',`${duration}ms`);
   document.getElementById('undoMsg').textContent=msg;
-  document.getElementById('undoToast').classList.add('show');
+  toast.classList.add('show');
   const ring=document.getElementById('undoRing');
   ring.classList.remove('animating');
   ring.style.strokeDashoffset='0';
   void ring.getBoundingClientRect();
   ring.classList.add('animating');
   ring.style.strokeDashoffset='88';
+  undoToastTimer=setTimeout(hideUndoToast,duration);
 }
 function hideUndoToast(){
-  document.getElementById('undoToast').classList.remove('show');
+  clearTimeout(undoToastTimer);
+  undoToastAction=null;
+  const toast=document.getElementById('undoToast');
+  toast.inert=true;
+  toast.classList.remove('show');
   const ring=document.getElementById('undoRing');
   ring.classList.remove('animating');
   ring.style.strokeDashoffset='0';
 }
 
-document.getElementById('dlName').addEventListener('input',e=>{dlName=e.target.value;save()});
+const deadlineNameForm=document.getElementById('dlNameForm');
+const deadlineNameInput=document.getElementById('dlName');
+const deadlineNameToggle=document.getElementById('dlNameToggle');
+
+function closeDeadlineName(){
+  deadlineNameForm.hidden=true;
+  deadlineNameInput.value=dlName;
+  const name=dlName.trim();
+  deadlineNameToggle.textContent=name||'＋ Додати назву';
+  deadlineNameToggle.classList.toggle('is-empty',!name);
+  deadlineNameToggle.setAttribute('aria-expanded','false');
+  deadlineNameToggle.setAttribute('aria-label',name?`Редагувати назву події: ${name}`:'Додати назву події');
+}
+
+deadlineNameToggle.addEventListener('click',()=>{
+  if(!deadlineNameForm.hidden){closeDeadlineName();return;}
+  deadlineNameForm.hidden=false;
+  deadlineNameToggle.setAttribute('aria-expanded','true');
+  deadlineNameInput.focus();
+  deadlineNameInput.select();
+});
+
+deadlineNameForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  dlName=deadlineNameInput.value.trim();
+  save();
+  closeDeadlineName();
+  deadlineNameToggle.focus();
+});
+
+deadlineNameForm.addEventListener('keydown',event=>{
+  if(event.key!=='Escape')return;
+  event.stopPropagation();
+  closeDeadlineName();
+  deadlineNameToggle.focus();
+});
 
 // ── CUSTOM TIME PICKER ────────────────────────────────────────────
 function updateDlTimeDisplay(){
@@ -1621,29 +1882,18 @@ function closeTimePicker(e){
 }
 
 function undoLastDeletion(){
-  if(presetUndoStack) undoPresetDelete();
-  else undoDelete();
+  const action=undoToastAction;
+  hideUndoToast();
+  action?.();
 }
-
-let presetUndoStack=null, presetUndoTimer=null;
 
 function deletePresetWithUndo(p){
-  presetUndoStack=JSON.parse(JSON.stringify(p));
   presets=presets.filter(x=>x.id!==p.id);
   save();renderPresetList();
-  clearTimeout(presetUndoTimer);
-  showUndoToast(`Пресет «${p.name}» видалено`);
-  presetUndoTimer=setTimeout(()=>{presetUndoStack=null;hideUndoToast()},3200);
-}
-
-function undoPresetDelete(){
-  if(!presetUndoStack) return;
-  clearTimeout(presetUndoTimer);
-  presets.push(presetUndoStack);
-  presetUndoStack=null;
-  save();renderPresetList();
-  hideUndoToast();
-  showToast('Пресет відновлено');
+  showUndoToast(`Пресет «${p.name}» видалено`,()=>{
+    presets.push(p);
+    save();renderPresetList();showToast('Пресет відновлено');
+  },3200);
 }
 function exportJSON(){
   const data={
@@ -1697,7 +1947,7 @@ function importJSON(e){
         });
       }
       save();renderTaskList();updateDlTimeDisplay();
-      document.getElementById('dlName').value=dlName;
+      closeDeadlineName();
       updateUndoBtn();
       showToast(`Імпортовано: ${dlName||'подія'}`);
     }catch(err){
@@ -1710,7 +1960,7 @@ setupTaskDrag();
 setupPlanTimeButton();
 load();applyTheme();applyNumbering();applyBareMinutesSetting();applyPlanMode();renderTaskList();
 updateDlTimeDisplay();
-document.getElementById('dlName').value=dlName;
+closeDeadlineName();
 setInterval(updateStartModePreview,10000);
 if(tasks.length&&tlOrder.length){
   switchTab('tl',document.querySelector('[data-tab="tl"]'));
