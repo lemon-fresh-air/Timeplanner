@@ -4,7 +4,6 @@ html,body{overflow:auto}
 .desktop-heading{display:flex;align-items:baseline;gap:18px;padding:27px 16px 7px}
 .desktop-heading h1{font-size:clamp(26px,2.2vw,38px);line-height:1.1;letter-spacing:-.045em;font-weight:800}
 .desktop-heading span{color:var(--text2);font-size:14px}
-.tabs{margin:12px 0 20px;padding:5px;max-width:440px}
 .tab:hover,.menu-btn:hover,.dd-item:hover,.add-task-btn:hover,.preset-item:hover{background:var(--border);color:var(--text)}
 .task-row:hover{background:var(--surface2)}
 .task-row.selected:hover{background:color-mix(in srgb,var(--task-color,#D4A017) 10%,var(--surface2))}
@@ -12,7 +11,7 @@ html,body{overflow:auto}
 .dur-btn:hover,.dl-time-btn:hover,.new-color-pill:hover,.tl-toggle:hover{background:var(--border)}
 .build-btn:hover{opacity:.84}
 :focus-visible{outline:2px solid #2D9E6B!important;outline-offset:2px}
-.scroll-area{padding:0 0 24px;scrollbar-width:thin}
+.scroll-area{padding:12px 0 0;scrollbar-width:thin}
 .scroll-area::-webkit-scrollbar{display:block;width:9px}
 .scroll-area::-webkit-scrollbar-thumb{background:var(--border);border-radius:9px}
 .panel{min-width:0}
@@ -32,6 +31,8 @@ html,body{overflow:auto}
   .panel-title{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);font-weight:800;margin:0 0 12px 3px}
   .plan-mode-switch,.start-card{margin-left:0;margin-right:0;width:100%}
   .dl-card{margin-left:0;margin-right:0}
+  #panel-plan{display:flex;flex-direction:column}
+  #panel-plan.active{min-height:0}
   .build-sticky{padding-bottom:10px}
   .tl-header{position:sticky;top:0;z-index:10;border:1px solid var(--border)}
   .tl-block:hover{box-shadow:0 3px 18px rgba(0,0,0,.13)}
@@ -45,10 +46,10 @@ html,body{overflow:auto}
   .desktop-heading{padding:17px 16px 2px}
   .desktop-heading h1{font-size:24px}
   .desktop-heading span{display:none}
-  .tabs{max-width:none}
 }
 
 @media (min-width:900px){
-  .tabs{align-self:flex-end;margin:0 0 8px;padding:0}
+  .tabs{grid-template-columns:1fr;justify-items:end}
+  .nav-settings{width:120px}
   .tabs .tab{display:none}
 }

@@ -25,21 +25,18 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 
 .app{display:flex;flex-direction:column;max-width:480px;margin:0 auto;height:100dvh}
 
-/* ── TOP BAR ── */
-.topbar-sub{font-size:11px;font-weight:400;color:var(--text3);margin-left:4px}
-.menu-btn{width:var(--tap);height:var(--tap);border-radius:var(--r-sm);border:none;background:var(--surface2);color:var(--text2);font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;position:relative;transition:background .15s}
-.menu-btn:active{background:var(--border)}
+.topbar-sub{font-size:10px;font-weight:400;color:var(--text2)}
 
 /* dropdown menu */
 .dropdown{
-  position:absolute;top:calc(100% + 6px);right:0;
+  position:absolute;bottom:calc(100% + 6px);right:0;max-height:min(65dvh,480px);overflow-y:auto;
   background:var(--surface);border-radius:var(--r-sm);
   box-shadow:0 4px 24px rgba(0,0,0,.14);
-  overflow:hidden;min-width:190px;z-index:100;
-  opacity:0;pointer-events:none;transform:translateY(-8px) scale(.97);
+  min-width:190px;z-index:100;
+  visibility:hidden;opacity:0;pointer-events:none;transform:translateY(8px) scale(.97);
   transition:opacity .18s,transform .18s;
 }
-.dropdown.open{opacity:1;pointer-events:all;transform:none}
+.dropdown.open{visibility:visible;opacity:1;pointer-events:all;transform:none}
 .dd-item{
   display:flex;align-items:center;gap:12px;
   padding:14px 18px;font-size:15px;font-weight:500;color:var(--text);
@@ -54,9 +51,13 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .dd-check{margin-left:auto;font-size:15px;font-weight:700;color:var(--text)}
 
 /* ── TABS ── */
-.tabs{display:flex;margin:10px 16px 10px;background:var(--surface2);border-radius:14px;padding:4px;flex-shrink:0;align-items:center}
-.tab{flex:1;padding:10px 8px;text-align:center;font-size:14px;font-weight:600;color:var(--text3);cursor:pointer;border-radius:11px;transition:all .2s;border:none;background:transparent;font-family:var(--font)}
-.tab.active{background:var(--surface);color:var(--text);box-shadow:0 1px 8px rgba(0,0,0,.08)}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;flex-shrink:0;z-index:30;padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--border);background:var(--surface)}
+.tab,.menu-btn{display:grid;place-items:center;align-content:center;gap:5px;min-width:0;min-height:60px;padding:4px 2px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--text2);font:650 12px/1.1 var(--font);cursor:pointer}
+.tabs svg{width:24px;height:24px}
+.tab.active,.menu-btn[aria-expanded="true"]{background:var(--surface2);color:var(--text)}
+.nav-settings{position:relative;min-width:0}
+.menu-btn{width:100%}
+.tab:focus-visible,.menu-btn:focus-visible{outline:2px solid var(--text);outline-offset:-2px}
 
 /* ── PLAN MODE ── */
 .plan-mode-switch{width:calc(100% - 32px);min-height:46px;margin:0 16px 10px;padding:0 15px;border:0;border-radius:var(--r-sm);background:var(--surface2);color:var(--text2);font:600 14px var(--font);display:flex;align-items:center;gap:9px;cursor:pointer;transition:background .15s,color .15s}
@@ -76,9 +77,10 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .start-result span{margin-left:6px;color:var(--text3)}
 
 /* ── SCROLL ── */
-.scroll-area{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 24px;min-height:0}
+.scroll-area{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 16px 0;min-height:0}
 .scroll-area::-webkit-scrollbar{display:none}
 .panel{display:none}.panel.active{display:block}
+#panel-plan.active{display:flex;flex-direction:column;min-height:100%}
 
 /* ── DEADLINE ── */
 .dl-card{background:var(--surface);border-radius:var(--r);padding:14px 18px;margin-bottom:14px;box-shadow:var(--shadow);display:flex;align-items:center;gap:12px}
@@ -149,7 +151,7 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 }
 
 /* ── TASK LIST ── */
-.task-card{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;margin-bottom:14px}
+.task-card{margin-bottom:14px}
 
 /* selection mode bar */
 .sel-bar{
@@ -181,23 +183,23 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .sel-ok-btn{background:var(--text);color:var(--bg);padding:0 20px;margin-left:auto;flex-shrink:0}
 
 /* task rows */
-.task-list-inner{padding:4px 0}
+.task-list-inner{display:grid;gap:6px}
 
 .task-row{
-  display:flex;align-items:center;gap:0;
-  padding:6px 10px 6px 4px;
-  min-height:54px;
+  display:flex;align-items:center;gap:8px;
+  padding:9px 14px 9px 10px;
+  min-height:60px;border-radius:16px;background:var(--surface);
   position:relative;
   transition:background .15s, box-shadow .12s, opacity .15s;
 }
 .task-row.sel-mode-row{cursor:pointer}
-.task-row.selected{background:color-mix(in srgb,var(--task-color,#D4A017) 10%,transparent)}
+.task-row.selected{background:color-mix(in srgb,var(--task-color,#D4A017) 10%,var(--surface))}
 
 /* left side: color dot always visible */
 .task-left{
   display:flex;align-items:center;justify-content:center;
   flex-shrink:0;
-  width:40px;height:54px;
+  width:40px;height:42px;
   transition:width .15s;
 }
 .task-list-inner.show-num .task-left{width:54px;}
@@ -225,7 +227,7 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .task-row.drag-src{
   opacity:.97;background:var(--surface);
   box-shadow:0 8px 20px rgba(0,0,0,.18);
-  border-radius:var(--r-xs);
+  border-radius:16px;
 }
 .task-row.drop-above{box-shadow:inset 0 3px 0 var(--text)}
 .task-row.drop-below{box-shadow:inset 0 -3px 0 var(--text)}
@@ -241,10 +243,10 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .task-name-inp{
   width:100%;font-size:16px;color:var(--text);
   border:none;background:transparent;font-family:var(--font);outline:none;min-width:0;
-  padding:8px 8px 8px 2px;
-  line-height:1.4;
+  padding:8px 0;
+  line-height:1.32;
   resize:none;overflow:hidden;
-  min-height:44px;
+  min-height:42px;
   display:block;
   transition:height .18s cubic-bezier(.4,0,.2,1);
 }
@@ -286,14 +288,12 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .task-row.drag-src{
   opacity:.97;background:var(--surface);
   box-shadow:0 8px 20px rgba(0,0,0,.18);
-  border-radius:var(--r-xs);
+  border-radius:16px;
 }
 
-/* divider between tasks */
-.task-row+.task-row{border-top:1px solid var(--border)}
 
 /* add task */
-.add-task-row{border-top:1px solid var(--border);padding:2px 14px 2px 6px}
+.add-task-row{margin-top:6px;padding:2px 14px 2px 6px}
 .add-task-btn{
   width:100%;min-height:var(--tap);display:flex;align-items:center;gap:10px;
   background:transparent;border:none;font-family:var(--font);font-size:15px;
@@ -329,7 +329,7 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .new-dot{width:12px;height:12px;border-radius:50%}
 
 /* ── STICKY BUILD ── */
-.build-sticky{position:sticky;bottom:0;padding:10px 0 calc(10px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 60%,transparent);margin-top:6px}
+.build-sticky{position:sticky;bottom:0;z-index:5;padding:10px 0 10px;background:linear-gradient(to top,var(--bg) 60%,transparent);margin-top:auto}
 .build-btn{width:100%;min-height:54px;background:var(--text);color:var(--bg);border:none;border-radius:var(--r-sm);font-size:16px;font-weight:700;cursor:pointer;font-family:var(--font);display:flex;align-items:center;justify-content:center;gap:8px;transition:opacity .15s,transform .1s}
 .build-btn:active{opacity:.8;transform:scale(.98)}
 
@@ -463,7 +463,7 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .plan-mode-switch{padding:3px;gap:3px;cursor:default}
 .plan-mode-switch button{flex:1;min-height:44px;border:0;border-radius:var(--r-xs);background:transparent;color:var(--text2);font:600 14px var(--font);cursor:pointer}
 .plan-mode-switch button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
-.duration-button{min-height:44px;min-width:68px;padding:0 8px;border:0;border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:600 14px var(--font);font-variant-numeric:tabular-nums;cursor:pointer}
+.duration-button{min-height:42px;min-width:68px;padding:0 8px;border:0;border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:600 14px var(--font);font-variant-numeric:tabular-nums;cursor:pointer}
 .dur-wrap[hidden],#newColorPill[hidden]{display:none}
 .add-task-row{display:flex;align-items:center;gap:8px}
 .add-task-row .add-task-btn{flex:0 1 auto;width:auto;min-height:44px}
@@ -481,13 +481,21 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 #app-update{padding:8px 16px;background:var(--surface2);color:var(--text);font-size:14px}
 #app-update button{min-height:44px;margin-inline-start:8px;padding:0 12px;border:0;border-radius:var(--r-xs);background:var(--text);color:var(--bg);font:inherit;cursor:pointer}
 .app-version{padding:8px 12px;color:var(--text2);font-size:12px}
+
+.add-task-fab{
+  display:grid;place-items:center;width:60px;height:60px;
+  margin:0 0 10px auto;padding:0;border:0;border-radius:var(--r);
+  background:var(--text);color:var(--bg);box-shadow:var(--shadow);
+  font:400 32px/1 var(--font);cursor:pointer;
+}
+.add-task-fab:active{opacity:.82}
+#taskCard.sel-mode ~ .build-sticky .add-task-fab{visibility:hidden}
 /* Desktop-only presentation, embedded into timeplanner-desktop.html. */
 html,body{overflow:auto}
 .app{max-width:none;min-height:100dvh;height:100dvh;padding:0 clamp(20px,3vw,56px)}
 .desktop-heading{display:flex;align-items:baseline;gap:18px;padding:27px 16px 7px}
 .desktop-heading h1{font-size:clamp(26px,2.2vw,38px);line-height:1.1;letter-spacing:-.045em;font-weight:800}
 .desktop-heading span{color:var(--text2);font-size:14px}
-.tabs{margin:12px 0 20px;padding:5px;max-width:440px}
 .tab:hover,.menu-btn:hover,.dd-item:hover,.add-task-btn:hover,.preset-item:hover{background:var(--border);color:var(--text)}
 .task-row:hover{background:var(--surface2)}
 .task-row.selected:hover{background:color-mix(in srgb,var(--task-color,#D4A017) 10%,var(--surface2))}
@@ -495,7 +503,7 @@ html,body{overflow:auto}
 .dur-btn:hover,.dl-time-btn:hover,.new-color-pill:hover,.tl-toggle:hover{background:var(--border)}
 .build-btn:hover{opacity:.84}
 :focus-visible{outline:2px solid #2D9E6B!important;outline-offset:2px}
-.scroll-area{padding:0 0 24px;scrollbar-width:thin}
+.scroll-area{padding:12px 0 0;scrollbar-width:thin}
 .scroll-area::-webkit-scrollbar{display:block;width:9px}
 .scroll-area::-webkit-scrollbar-thumb{background:var(--border);border-radius:9px}
 .panel{min-width:0}
@@ -515,6 +523,8 @@ html,body{overflow:auto}
   .panel-title{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);font-weight:800;margin:0 0 12px 3px}
   .plan-mode-switch,.start-card{margin-left:0;margin-right:0;width:100%}
   .dl-card{margin-left:0;margin-right:0}
+  #panel-plan{display:flex;flex-direction:column}
+  #panel-plan.active{min-height:0}
   .build-sticky{padding-bottom:10px}
   .tl-header{position:sticky;top:0;z-index:10;border:1px solid var(--border)}
   .tl-block:hover{box-shadow:0 3px 18px rgba(0,0,0,.13)}
@@ -528,11 +538,11 @@ html,body{overflow:auto}
   .desktop-heading{padding:17px 16px 2px}
   .desktop-heading h1{font-size:24px}
   .desktop-heading span{display:none}
-  .tabs{max-width:none}
 }
 
 @media (min-width:900px){
-  .tabs{align-self:flex-end;margin:0 0 8px;padding:0}
+  .tabs{grid-template-columns:1fr;justify-items:end}
+  .nav-settings{width:120px}
   .tabs .tab{display:none}
 }
 
@@ -544,29 +554,6 @@ html,body{overflow:auto}
 
 
 
-
-<!-- TOP BAR -->
-<!-- TABS + MENU -->
-<div class="tabs">
-  <button class="tab active" data-tab="plan" onclick="switchTab('plan',this)">Задачі<span class="topbar-sub" id="totalLabel"></span></button>
-  <button class="tab" data-tab="tl" onclick="switchTab('tl',this)">Таймлайн</button>
-  <div style="position:relative;flex-shrink:0;display:flex;align-items:center;padding:0 4px">
-    <button class="menu-btn" id="menuBtn" onclick="toggleMenu()">⋯</button>
-    <div class="dropdown" id="dropdown">
-      <div class="app-version">Версія 0.10</div>
-      <button class="dd-item" onclick="toggleTheme()"><span>🌙</span> Темна тема</button>
-      <button class="dd-item" onclick="toggleNumbering()"><span>🔢</span> Нумерація задач<span id="ddNumCheck" class="dd-check"></span></button>
-      <button class="dd-item" onclick="openPresets('manage')"><span>📋</span> Пресети</button>
-      <button class="dd-item" onclick="closeMenu();openColorSheet('default')">Колір нових задач</button>
-      <button class="dd-item" onclick="sortByColor()"><span>🎨</span> Сортувати по кольору</button>
-      <button class="dd-item" id="ddUndo" onclick="undoAction();closeMenu()" style="display:none"><span>↩</span><span id="ddUndoText"> Скасувати дію</span></button>
-      <button class="dd-item" onclick="exportJSON()"><span>⬆</span> Експорт JSON</button>
-      <button class="dd-item" onclick="triggerImport()"><span>⬇</span> Імпорт JSON</button>
-      <button class="dd-item danger" onclick="clearEvent()"><span>🗑</span> Очистити подію</button>
-    </div>
-    <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
-  </div>
-</div>
 
 <!-- SCROLL -->
 <div class="scroll-area" id="scrollArea">
@@ -619,12 +606,14 @@ html,body{overflow:auto}
 
       <!-- Add task -->
       <div class="add-task-row">
-        <button class="add-task-btn" onclick="addTask()">＋ Задача</button>
         <button class="add-task-btn preset-shortcut" onclick="openPresets('pick')">З пресету</button>
       </div>
     </div>
 
     <div class="build-sticky">
+      <button type="button" class="add-task-fab" aria-label="Додати задачу" title="Додати задачу" onclick="addTask()">
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>
+      </button>
       <button class="build-btn" onclick="buildTimeline()">Зібрати таймлайн →</button>
     </div>
 
@@ -649,6 +638,26 @@ html,body{overflow:auto}
   </div>
 
 </div><!-- /scroll -->
+<nav class="tabs" aria-label="Навігація">
+  <button class="tab active" data-tab="plan" onclick="switchTab('plan',this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg><span>Задачі<span class="topbar-sub" id="totalLabel"></span></span></button>
+  <button class="tab" data-tab="tl" onclick="switchTab('tl',this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Таймлайн</span></button>
+  <div class="nav-settings">
+    <button class="menu-btn" id="menuBtn" aria-controls="dropdown" aria-expanded="false" onclick="toggleMenu()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h4l.6 2.2 1.4.8 2.2-.6 2 3.5-1.6 1.6v1.6l1.6 1.6-2 3.5-2.2-.6-1.4.8L14 20h-4l-.6-2.1-1.4-.8-2.2.6-2-3.5 1.6-1.6V11L3.8 9.4l2-3.5L8 6.5l1.4-.8z"/><circle cx="12" cy="11.5" r="2.5"/></svg><span>Налаштування</span></button>
+    <div class="dropdown" id="dropdown">
+      <div class="app-version">Версія 0.10.1</div>
+      <button class="dd-item" onclick="toggleTheme()"><span>🌙</span> Темна тема</button>
+      <button class="dd-item" onclick="toggleNumbering()"><span>🔢</span> Нумерація задач<span id="ddNumCheck" class="dd-check"></span></button>
+      <button class="dd-item" onclick="openPresets('manage')"><span>📋</span> Пресети</button>
+      <button class="dd-item" onclick="closeMenu();openColorSheet('default')">Колір нових задач</button>
+      <button class="dd-item" onclick="sortByColor()"><span>🎨</span> Сортувати по кольору</button>
+      <button class="dd-item" id="ddUndo" onclick="undoAction();closeMenu()" style="display:none"><span>↩</span><span id="ddUndoText"> Скасувати дію</span></button>
+      <button class="dd-item" onclick="exportJSON()"><span>⬆</span> Експорт JSON</button>
+      <button class="dd-item" onclick="triggerImport()"><span>⬇</span> Імпорт JSON</button>
+      <button class="dd-item danger" onclick="clearEvent()"><span>🗑</span> Очистити подію</button>
+    </div>
+    <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
+  </div>
+</nav>
 <!-- TIME PICKER SHEET -->
 <div class="sheet-overlay" id="timePickerSheet" onclick="closeTimePicker(event)">
   <div class="sheet" style="padding-bottom:calc(24px + env(safe-area-inset-bottom))">
@@ -659,7 +668,7 @@ html,body{overflow:auto}
     <div class="tp-manual">
       <input class="tp-manual-inp" id="tpHInp" type="text" inputmode="numeric" maxlength="2" placeholder="ГГ">
       <span class="tp-manual-colon">:</span>
-      <input class="tp-manual-inp" id="tpMInp" type="text" inputmode="numeric" maxlength="2" placeholder="ХХ">
+      <input class="tp-manual-inp" id="tpMInp" type="text" inputmode="numeric" enterkeyhint="done" maxlength="2" placeholder="ХХ">
     </div>
 
     <!-- Drums -->
@@ -815,8 +824,14 @@ function toggleNumbering(){
 }
 
 // ── MENU ─────────────────────────────────────────────────────────
-function toggleMenu(){document.getElementById('dropdown').classList.toggle('open')}
-function closeMenu(){document.getElementById('dropdown').classList.remove('open')}
+function toggleMenu(){
+  const open=document.getElementById('dropdown').classList.toggle('open');
+  document.getElementById('menuBtn').setAttribute('aria-expanded',String(open));
+}
+function closeMenu(){
+  document.getElementById('dropdown').classList.remove('open');
+  document.getElementById('menuBtn').setAttribute('aria-expanded','false');
+}
 document.addEventListener('click',e=>{
   if(!e.target.closest('[onclick="toggleMenu()"]')&&!e.target.closest('#dropdown'))closeMenu()
 });
@@ -1367,7 +1382,7 @@ function makeTaskRow(t,i){
   inp.rows=1;
   const nameWrapRef=document.createElement('div');nameWrapRef.className='task-name-wrap';
   nameWrapRef.appendChild(inp);
-  const LINE_H=22.4; // 16px * 1.4 line-height
+  const LINE_H=16*1.32;
   const PAD_V=16; // 8px top + 8px bottom padding
   const MAX_LINES=3;
   const MAX_H=Math.round(LINE_H*MAX_LINES+PAD_V);
@@ -2145,6 +2160,7 @@ function openTimePicker(){
   document.getElementById('tpMInp').value=String(Math.round(m/5)*5%60).toString().padStart(2,'0');
   setupManualInputs();
   document.getElementById('timePickerSheet').classList.add('open');
+  document.getElementById('tpHInp').focus({preventScroll:true});
 }
 
 function buildDrum(id, min, max, selected){
@@ -2254,33 +2270,30 @@ function setupManualInputs(){
   hInp.onfocus=()=>hInp.select();
 
   // minutes: snap to nearest 5
+  const snapMinutes=()=>Math.round(Math.min(59,Math.max(0,parseInt(mInp.value)||0))/5)*5%60;
   mInp.oninput=()=>{
-    let v=mInp.value.replace(/\D/g,'');
-    if(v.length>2) v=v.slice(-2);
-    mInp.value=v;
-    if(v.length===2){
-      let n=parseInt(v)||0;
-      n=Math.min(59,Math.max(0,n));
-      const snap=Math.round(n/5)*5%60;
-      scrollDrumTo('tpMins',snap);
-    }
+    mInp.value=mInp.value.replace(/\D/g,'').slice(-2);
+    if(mInp.value.length===2)scrollDrumTo('tpMins',snapMinutes());
   };
   mInp.onblur=()=>{
-    let n=parseInt(mInp.value)||0;
-    n=Math.min(59,Math.max(0,n));
-    const snap=Math.round(n/5)*5%60;
-    mInp.value=String(snap).padStart(2,'0');
-    scrollDrumTo('tpMins',snap);
+    const minutes=snapMinutes();
+    mInp.value=String(minutes).padStart(2,'0');
+    scrollDrumTo('tpMins',minutes);
+  };
+  mInp.onkeydown=event=>{
+    if(event.key!=='Enter'||event.isComposing)return;
+    event.preventDefault();
+    confirmTimePicker(snapMinutes());
   };
   mInp.onfocus=()=>mInp.select();
 }
 
-function confirmTimePicker(){
+function confirmTimePicker(m=getSelectedVal('tpMins')){
   const h=getSelectedVal('tpHours');
-  const m=getSelectedVal('tpMins');
   dlTime=`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
   save();updateDlTimeDisplay();
-  document.getElementById('timePickerSheet').classList.remove('open');
+  closeTimePicker();
+  document.getElementById('dlTimeBtn').focus({preventScroll:true});
 }
 
 function closeTimePicker(e){

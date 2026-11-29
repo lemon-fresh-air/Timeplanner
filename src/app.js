@@ -81,8 +81,14 @@ function toggleNumbering(){
 }
 
 // ── MENU ─────────────────────────────────────────────────────────
-function toggleMenu(){document.getElementById('dropdown').classList.toggle('open')}
-function closeMenu(){document.getElementById('dropdown').classList.remove('open')}
+function toggleMenu(){
+  const open=document.getElementById('dropdown').classList.toggle('open');
+  document.getElementById('menuBtn').setAttribute('aria-expanded',String(open));
+}
+function closeMenu(){
+  document.getElementById('dropdown').classList.remove('open');
+  document.getElementById('menuBtn').setAttribute('aria-expanded','false');
+}
 document.addEventListener('click',e=>{
   if(!e.target.closest('[onclick="toggleMenu()"]')&&!e.target.closest('#dropdown'))closeMenu()
 });
@@ -633,7 +639,7 @@ function makeTaskRow(t,i){
   inp.rows=1;
   const nameWrapRef=document.createElement('div');nameWrapRef.className='task-name-wrap';
   nameWrapRef.appendChild(inp);
-  const LINE_H=22.4; // 16px * 1.4 line-height
+  const LINE_H=16*1.32;
   const PAD_V=16; // 8px top + 8px bottom padding
   const MAX_LINES=3;
   const MAX_H=Math.round(LINE_H*MAX_LINES+PAD_V);
@@ -1411,6 +1417,7 @@ function openTimePicker(){
   document.getElementById('tpMInp').value=String(Math.round(m/5)*5%60).toString().padStart(2,'0');
   setupManualInputs();
   document.getElementById('timePickerSheet').classList.add('open');
+  document.getElementById('tpHInp').focus({preventScroll:true});
 }
 
 function buildDrum(id, min, max, selected){
@@ -1520,33 +1527,30 @@ function setupManualInputs(){
   hInp.onfocus=()=>hInp.select();
 
   // minutes: snap to nearest 5
+  const snapMinutes=()=>Math.round(Math.min(59,Math.max(0,parseInt(mInp.value)||0))/5)*5%60;
   mInp.oninput=()=>{
-    let v=mInp.value.replace(/\D/g,'');
-    if(v.length>2) v=v.slice(-2);
-    mInp.value=v;
-    if(v.length===2){
-      let n=parseInt(v)||0;
-      n=Math.min(59,Math.max(0,n));
-      const snap=Math.round(n/5)*5%60;
-      scrollDrumTo('tpMins',snap);
-    }
+    mInp.value=mInp.value.replace(/\D/g,'').slice(-2);
+    if(mInp.value.length===2)scrollDrumTo('tpMins',snapMinutes());
   };
   mInp.onblur=()=>{
-    let n=parseInt(mInp.value)||0;
-    n=Math.min(59,Math.max(0,n));
-    const snap=Math.round(n/5)*5%60;
-    mInp.value=String(snap).padStart(2,'0');
-    scrollDrumTo('tpMins',snap);
+    const minutes=snapMinutes();
+    mInp.value=String(minutes).padStart(2,'0');
+    scrollDrumTo('tpMins',minutes);
+  };
+  mInp.onkeydown=event=>{
+    if(event.key!=='Enter'||event.isComposing)return;
+    event.preventDefault();
+    confirmTimePicker(snapMinutes());
   };
   mInp.onfocus=()=>mInp.select();
 }
 
-function confirmTimePicker(){
+function confirmTimePicker(m=getSelectedVal('tpMins')){
   const h=getSelectedVal('tpHours');
-  const m=getSelectedVal('tpMins');
   dlTime=`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
   save();updateDlTimeDisplay();
-  document.getElementById('timePickerSheet').classList.remove('open');
+  closeTimePicker();
+  document.getElementById('dlTimeBtn').focus({preventScroll:true});
 }
 
 function closeTimePicker(e){
