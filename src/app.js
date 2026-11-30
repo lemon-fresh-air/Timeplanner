@@ -327,6 +327,7 @@ function updatePlanModeForm(){
     planTimeLabel.textContent=planTimeLabels[mode];
     planTimeInput.maxLength=mode==='delay'?4:5;
     planTimeInput.value=planTimeDraft[mode];
+    if(document.activeElement===planTimeInput)planTimeInput.setSelectionRange(0,mode==='delay'?1:2);
     planDelaySteps.forEach(button=>{button.hidden=mode!=='delay';});
   }
   const {value,error}=readPlanTime();
@@ -369,7 +370,15 @@ function openPlanMode(trigger=planTimeButton){
   requestAnimationFrame(()=>planModeDialog.classList.add('positioned'));
 }
 
-planModeForm.addEventListener('input',updatePlanModeForm);
+planModeForm.addEventListener('input',event=>{
+  if(event.target===planTimeInput&&activePlanMode!=='delay'&&!event.isComposing&&
+    event.inputType?.startsWith('insert')&&planTimeInput.selectionStart===2&&planTimeInput.selectionEnd===2){
+    const value=planTimeInput.value;
+    if(/^\d{2}$/.test(value))planTimeInput.value=value+':';
+    if(/^\d{2}:/.test(planTimeInput.value))planTimeInput.setSelectionRange(3,planTimeInput.value.length);
+  }
+  updatePlanModeForm();
+});
 planModeForm.addEventListener('pointerdown',event=>{
   if(document.activeElement===planTimeInput&&event.target.closest('.plan-mode-choices label, [data-step]')){
     event.preventDefault();
