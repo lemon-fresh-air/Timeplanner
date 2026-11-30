@@ -56,10 +56,28 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .settings-row:last-child{border-bottom:none}
 .settings-row:active{background:var(--surface2)}
 .settings-row.danger{color:#D63031}
-.theme-setting{justify-content:space-between;min-height:44px}
-.theme-setting small{display:block;color:var(--text2);font-size:12px;margin-top:3px}
-.theme-setting input{width:18px;height:18px;flex-shrink:0;accent-color:var(--accent)}
-.theme-setting:has(input:disabled){cursor:default}
+.settings-switch{justify-content:space-between}
+.settings-switch small{display:block;color:var(--text2);font-size:12px;margin-top:3px}
+.settings-switch:has(input:disabled){cursor:default}
+.switch-control{position:relative;display:block;width:44px;height:26px;flex:none}
+.switch-control input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.switch-track{
+  display:block;width:100%;height:100%;border:1px solid var(--text2);
+  border-radius:999px;background:var(--surface2);pointer-events:none;
+}
+.switch-track::before{
+  content:"";position:absolute;top:4px;left:4px;width:18px;height:18px;
+  border-radius:50%;background:var(--text2);transition:transform .15s ease;
+}
+.switch-control input:checked + .switch-track{background:var(--button-accent);border-color:var(--button-accent)}
+.switch-control input:checked + .switch-track::before{transform:translateX(18px);background:#fff}
+.switch-control input:disabled + .switch-track{opacity:.45}
+.switch-control input:focus-visible + .switch-track{outline:2px solid var(--accent);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){.switch-track::before{transition:none}}
+@media (forced-colors:active){
+  .switch-control input{appearance:auto;opacity:1}
+  .switch-track{display:none}
+}
 .button-accent-setting summary{list-style:none;gap:8px}
 .button-accent-setting summary::-webkit-details-marker{display:none}
 .button-accent-setting[open] summary{border-bottom:1px solid var(--border)}
@@ -92,18 +110,18 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 #eventLibraryTitle{font-size:24px;margin:4px 0 14px}
 .event-list{list-style:none;display:grid;gap:6px;padding:0}
 .event-row{display:flex;align-items:center;min-height:60px;border-radius:var(--r-sm);background:var(--surface)}
-.event-open{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:1;min-width:0;min-height:60px;padding:8px 12px 8px 14px;border:0;border-radius:inherit;background:transparent;color:var(--text);text-align:start;font:650 15px var(--font);cursor:pointer}
+.event-info{flex:1;min-width:0;padding:8px 12px 8px 14px;color:var(--text);font:650 15px var(--font)}
 .event-title,.event-detail{display:block;overflow-wrap:anywhere}
 .event-detail{margin-top:4px;color:var(--text2);font:500 12px var(--font)}
-.event-chevron{flex:none;color:var(--text2);font-size:21px}
 .event-menu{position:relative;margin-right:4px}
 .event-menu summary{display:grid;place-items:center;list-style:none;width:44px;height:44px;border-radius:var(--r-xs);color:var(--text2);font-size:22px;cursor:pointer}
 .event-menu summary::-webkit-details-marker{display:none}
-.event-menu[open] summary,.event-open:hover,.event-menu summary:hover{background:var(--surface2)}
-.event-menu .settings-row{position:absolute;z-index:2;right:0;top:100%;width:max-content;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--surface);box-shadow:var(--shadow)}
+.event-menu[open] summary,.event-menu summary:hover{background:var(--surface2)}
+.event-menu-actions{position:absolute;z-index:2;right:0;top:100%;width:max-content;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--surface);box-shadow:var(--shadow)}
+.event-menu-actions .settings-row{padding-inline:14px}
 .event-empty{color:var(--text2);font-size:14px}
-#panel-events .build-btn{min-height:46px;margin-top:14px}
-#panel-events .event-update{background:var(--surface2);color:var(--text)}
+.event-update{margin-top:14px;background:var(--surface2);color:var(--text)}
+.event-update[hidden]{display:none}
 #panel-events [hidden],.event-library-dialog [hidden]{display:none}
 .event-library-dialog .delete-event-actions{grid-template-columns:1fr;margin-top:12px}
 .event-library-dialog .event-primary{background:var(--button-accent);color:var(--on-button-accent)}
@@ -505,17 +523,18 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-empty{margin:20px 0 40px;padding:22px 18px;border-radius:var(--r-sm);background:var(--surface);box-shadow:var(--shadow);text-align:center;color:var(--text2);font-size:14px;font-weight:600;opacity:0;transform:translateY(8px) scale(.98);transition:opacity .24s ease,transform .24s ease}
 .tl-empty.show{opacity:1;transform:none}
 
-.tl-cap{position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr) 44px;align-items:start;gap:14px;margin:0 0 40px;padding:12px 8px 2px 40px;color:var(--text)}
+.tl-cap{position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr) auto;align-items:start;gap:14px;margin:0 0 40px;padding:12px 8px 2px 40px;color:var(--text)}
 .tl-cap::before{content:"";position:absolute;inset:0 auto auto 11px;width:2px;height:28px;background:var(--text2)}
 .tl-cap::after{content:"";position:absolute;inset:21px auto auto 5px;width:14px;height:14px;border:2px solid var(--text);border-radius:50%;background:var(--bg)}
-.tl-event-delete{
+.tl-event-actions{display:flex;gap:6px}
+.tl-event-actions button{
   display:grid;place-items:center;width:44px;height:44px;
   border:1px solid var(--border);border-radius:var(--r-xs);
   background:var(--surface);color:var(--text2);cursor:pointer;
 }
-.tl-event-delete:hover,.tl-event-delete:focus-visible{color:var(--text);background:var(--surface2)}
-.tl-event-delete:focus-visible,.delete-event-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.tl-event-delete svg{width:22px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tl-event-actions button:hover,.tl-event-actions button:focus-visible{color:var(--text);background:var(--surface2)}
+.tl-event-actions button:focus-visible,.delete-event-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tl-event-actions svg{width:22px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .delete-event-dialog{
   position:fixed;inset:0;margin:auto;width:min(390px,calc(100% - 24px));
   max-height:calc(100dvh - 24px);padding:16px;overflow:auto;
@@ -539,7 +558,7 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#2D6A4F;color:#fff;padding:12px 22px;border-radius:24px;font-size:14px;font-weight:600;pointer-events:none;opacity:0;transition:opacity .2s,transform .2s;white-space:nowrap;z-index:300}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-.undo-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#1A3A2A;color:#fff;border-radius:24px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap;z-index:300;display:flex;align-items:center;gap:0;overflow:hidden}
+.undo-toast{position:fixed;bottom:calc(var(--bottom-nav-height) + 12px);left:50%;transform:translateX(-50%) translateY(8px);background:#1A3A2A;color:#fff;border-radius:24px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap;z-index:300;display:flex;align-items:center;gap:0;overflow:hidden}
 .undo-toast.show{opacity:1;pointer-events:all;transform:translateX(-50%) translateY(0)}
 .undo-timer{width:36px;height:36px;flex-shrink:0;margin-left:14px;position:relative}
 .undo-timer svg{transform:rotate(-90deg)}
@@ -552,7 +571,8 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 
 .duration-button{min-height:42px;min-width:68px;padding:0 8px;border:0;border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:600 14px var(--font);font-variant-numeric:tabular-nums;cursor:pointer}
-.dur-wrap[hidden],#newColorPill[hidden]{display:none}
+.dur-wrap[hidden],#newColorPill[hidden],#firstTaskAccentOption[hidden]{display:none}
+#firstTaskAccentOption[aria-pressed="true"]{border-color:var(--button-accent)}
 .tl-group{margin-bottom:10px}
 .tl-block{background:none;margin-bottom:0;--rail-inset:28px;--rail-color:var(--group-color);--rail-fill:color-mix(in srgb,var(--group-color) 11%,var(--surface));overflow:visible;min-height:0}
 .tl-block::before{content:"";position:absolute;inset-block:21px -31px;inset-inline-start:11px;width:2px;background:var(--group-color);pointer-events:none}
@@ -753,6 +773,7 @@ if ('serviceWorker' in navigator) {
       <div class="task-list-inner" id="taskListInner"></div>
     </div>
 
+    <button class="build-btn event-update" id="updateCurrentEvent" type="button" hidden>Зберегти зміни</button>
     <div class="build-sticky">
       <button type="button" class="add-task-fab" id="addTaskButton" aria-label="Додати завдання" aria-haspopup="dialog" aria-keyshortcuts="Shift+Enter" title="Додати завдання. Довге натискання або Shift+Enter відкриває способи додавання">
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>
@@ -782,9 +803,7 @@ if ('serviceWorker' in navigator) {
   <section class="panel" id="panel-events" aria-labelledby="eventLibraryTitle">
     <h1 id="eventLibraryTitle">Збережені події</h1>
     <ul class="event-list" id="eventList"></ul>
-    <p class="event-empty" id="eventEmpty">Збережіть план із вкладки «Завдання», щоб відкрити його знову.</p>
-    <button class="build-btn" id="saveCurrentEvent" type="button">＋ Зберегти поточний план</button>
-    <button class="build-btn event-update" id="updateCurrentEvent" type="button" hidden>Оновити подію</button>
+    <p class="event-empty" id="eventEmpty">Щоб зберегти план, натисніть дискету внизу таймлайна.</p>
   </section>
 </div><!-- /scroll -->
 <nav class="tabs" aria-label="Навігація">
@@ -803,13 +822,19 @@ if ('serviceWorker' in navigator) {
   <div class="settings-group">
     <h2>Вигляд</h2>
     <div class="settings-card">
-      <label class="settings-row theme-setting">
+      <label class="settings-row settings-switch">
         <span>Системна тема</span>
-        <input type="checkbox" role="switch" id="systemThemeToggle" checked>
+        <span class="switch-control">
+          <input type="checkbox" role="switch" id="systemThemeToggle" checked>
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
       </label>
-      <label class="settings-row theme-setting">
+      <label class="settings-row settings-switch">
         <span>Темна тема <small id="themeLabel"></small></span>
-        <input type="checkbox" role="switch" id="manualThemeToggle" aria-label="Темна тема" disabled>
+        <span class="switch-control">
+          <input type="checkbox" role="switch" id="manualThemeToggle" aria-label="Темна тема" aria-describedby="themeLabel" disabled>
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
       </label>
       <details class="button-accent-setting" id="buttonAccentSetting">
         <summary class="settings-row">
@@ -825,11 +850,26 @@ if ('serviceWorker' in navigator) {
     <h2>Планування</h2>
     <div class="settings-card">
       <button class="settings-row" type="button" onclick="openPlanMode(this)" aria-haspopup="dialog">Режим <span id="planModeSetting" class="settings-value"></span></button>
-      <button class="settings-row" onclick="toggleNumbering()"><span>🔢</span> Нумерація завдань<span id="ddNumCheck" class="settings-value"></span></button>
-      <button class="settings-row" id="bareMinutesSetting" aria-pressed="false" onclick="toggleBareMinutes()">Числа без «хв» як тривалість<span id="bareMinutesCheck" class="settings-value" aria-hidden="true"></span></button>
-      <label class="settings-row theme-setting">
+      <label class="settings-row settings-switch">
+        <span>Нумерація завдань</span>
+        <span class="switch-control">
+          <input type="checkbox" role="switch" id="numberingSetting">
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
+      </label>
+      <label class="settings-row settings-switch">
+        <span>Числа без «хв» як тривалість</span>
+        <span class="switch-control">
+          <input type="checkbox" role="switch" id="bareMinutesSetting">
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
+      </label>
+      <label class="settings-row settings-switch">
         <span>Прогрес активного завдання</span>
-        <input type="checkbox" role="switch" id="timelineProgressSetting" checked>
+        <span class="switch-control">
+          <input type="checkbox" role="switch" id="timelineProgressSetting" checked>
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
       </label>
       <button class="settings-row" onclick="openPresets('manage')"><span>📋</span> Пресети</button>
       <button class="settings-row" onclick="openColorSheet('default')">Колір першого завдання</button>
@@ -846,7 +886,7 @@ if ('serviceWorker' in navigator) {
     </div>
   </div>
 
-  <p class="app-version">Версія 0.21.2</p>
+  <p class="app-version">Версія 0.22</p>
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
 </section>
 <dialog class="add-task-dialog" id="addTaskDialog" aria-labelledby="addTaskTitle">
@@ -940,6 +980,7 @@ if ('serviceWorker' in navigator) {
   <div class="sheet">
     <div class="sheet-handle"></div>
     <div class="sheet-title" id="sheetTitle">Колір</div>
+    <button type="button" class="add-task-btn" id="firstTaskAccentOption" aria-pressed="false" onclick="applyColor(null)" hidden>Як акцент застосунку · <span id="firstTaskAccentName"></span></button>
     <div class="color-grid" id="colorGrid"></div>
     <button class="add-task-btn" id="newColorPill" onclick="openColorSheet('default')">
       Колір першого завдання · <span id="newColorName"></span><span id="newColorDot" class="new-dot"></span>
@@ -1032,18 +1073,20 @@ const cName=id=>COLORS.find(c=>c.id===id)?.name||'';
 let tasks=[], presets=[], dlTime='18:00', dlName='', planMode='deadline', startAt=null;
 let events=[], activeEventId=null;
 let startClock='', startDelay=5, startTimestamp=null, deadlineTimestamp=null;
-let defaultColorId='c5'; // yellow
+let firstTaskColorId=null;
+let accentColorId='c3';
+const firstTaskColor=()=>firstTaskColorId??accentColorId;
 let selMode=false, selectedIds=new Set();
 let tlOrder=[], tlCollapsed={}, tlSelected=null, tlDragSrc=null, groupNames={};
 
 function uid(){return Math.random().toString(36).slice(2,8)}
 function createBlankTask(previous){
-  return {id:uid(),name:'',mins:15,colorId:previous?.colorId||defaultColorId};
+  return {id:uid(),name:'',mins:15,colorId:previous?.colorId||firstTaskColor()};
 }
 
 // ── PERSIST ──────────────────────────────────────────────────────
 function save(overrides={}){
-  localStorage.setItem('kmt6',JSON.stringify({tasks,presets,dlTime,dlName,planMode,startAt,startClock,startDelay,startTimestamp,deadlineTimestamp,defaultColorId,tlOrder,tlCollapsed,groupNames,events,activeEventId,...overrides}));
+  localStorage.setItem('kmt6',JSON.stringify({tasks,presets,dlTime,dlName,planMode,startAt,startClock,startDelay,startTimestamp,deadlineTimestamp,firstTaskColorId,tlOrder,tlCollapsed,groupNames,events,activeEventId,...overrides}));
 }
 function load(){
   try{
@@ -1058,7 +1101,8 @@ function load(){
     if(planMode==='clock'&&!startClock)planMode='delay';
     startDelay=Number.isInteger(d.startDelay)&&d.startDelay>=0&&d.startDelay<=1439?d.startDelay:d.startImmediately?1:5;
     startTimestamp=Number.isFinite(d.startTimestamp)?d.startTimestamp:null;
-    defaultColorId=d.defaultColorId||'c5';
+    const storedColor=d.firstTaskColorId===undefined&&d.defaultColorId!=='c5'?d.defaultColorId:d.firstTaskColorId;
+    firstTaskColorId=COLORS.some(color=>color.id===storedColor)?storedColor:null;
     tlOrder=d.tlOrder||[];tlCollapsed=d.tlCollapsed||{};
     groupNames=d.groupNames||{};
     deadlineTimestamp=Number.isFinite(d.deadlineTimestamp)?d.deadlineTimestamp:null;
@@ -1092,7 +1136,7 @@ function applyTheme(){
   const root=document.documentElement;
   root.toggleAttribute('data-dark',dark);
   systemThemeToggle.checked=useSystemTheme;
-  manualThemeToggle.checked=manualDark;
+  manualThemeToggle.checked=dark;
   manualThemeToggle.disabled=useSystemTheme;
   const label=dark?'Темна':'Світла';
   themeLabel.textContent=useSystemTheme?'Системна · '+label.toLowerCase():label;
@@ -1117,6 +1161,7 @@ const buttonAccentSummary=buttonAccentSetting.querySelector('summary');
 const legacyButtonAccents=new Map([['green','c3'],['blue','c2'],['violet','c4'],['amber','c5']]);
 const savedButtonAccent=localStorage.getItem('kmt6_button_accent');
 function applyButtonAccent(color){
+  accentColorId=color.id;
   const root=document.documentElement;
   root.style.setProperty('--button-accent',color.hex);
   document.getElementById('buttonAccentDot').style.background=color.hex;
@@ -1155,30 +1200,26 @@ buttonAccentSetting.addEventListener('keydown',event=>{
 
 // ── TASK NUMBERING ──────────────────────────────────────────────
 let showTaskNum=localStorage.getItem('kmt6_num')==='1';
+const numberingSetting=document.getElementById('numberingSetting');
 function applyNumbering(){
-  const chk=document.getElementById('ddNumCheck');
-  if(chk) chk.textContent=showTaskNum?'✓':'';
+  numberingSetting.checked=showTaskNum;
   document.getElementById('taskListInner')?.classList.toggle('show-num',showTaskNum);
 }
-function toggleNumbering(){
-  showTaskNum=!showTaskNum;
+numberingSetting.addEventListener('change',()=>{
+  showTaskNum=numberingSetting.checked;
   localStorage.setItem('kmt6_num',showTaskNum?'1':'0');
   applyNumbering();
-}
+});
 
 // ── DURATION DETECTION ──────────────────────────────────────────
 let recognizeBareMinutes=localStorage.getItem('kmt6_bare_minutes')==='1';
 const bareMinutesSetting=document.getElementById('bareMinutesSetting');
 
-function applyBareMinutesSetting(){
-  bareMinutesSetting.setAttribute('aria-pressed',String(recognizeBareMinutes));
-  document.getElementById('bareMinutesCheck').textContent=recognizeBareMinutes?'✓':'';
-}
-function toggleBareMinutes(){
-  recognizeBareMinutes=!recognizeBareMinutes;
+bareMinutesSetting.checked=recognizeBareMinutes;
+bareMinutesSetting.addEventListener('change',()=>{
+  recognizeBareMinutes=bareMinutesSetting.checked;
   localStorage.setItem('kmt6_bare_minutes',recognizeBareMinutes?'1':'0');
-  applyBareMinutesSetting();
-}
+});
 
 function findDurationInName(name,allowBareMinutes){
   const withUnit=name.match(/(\d+)\s*(хвилин(?:а|и|у|ах)?|хв|мін(?:ута|ути|уту)?|годин(?:а|и|у|ах)?|год|г)(?!\p{L})/iu);
@@ -1243,6 +1284,7 @@ function switchTab(tab,el){
   el.setAttribute('aria-current','page');
   document.getElementById('panel-'+tab).classList.add('active');
   if(tab==='events')renderEventLibrary();
+  if(tab==='plan')updateEventButton.hidden=!activeSavedEvent();
   if(tab==='tl'){
     renderTimeline();
     if(tlTickInterval)clearInterval(tlTickInterval);
@@ -1771,14 +1813,19 @@ let colorSheetMode=''; // 'bulk' | 'default' | 'add' | taskId
 
 function openColorSheet(mode){
   colorSheetMode=mode;
+  updateNewColorPill();
   document.getElementById('newColorPill').hidden=mode==='default'||mode==='add';
   const title=mode==='add'?'Колір нового завдання':mode==='bulk'?'Колір для вибраних':mode==='default'?'Колір першого завдання':'Колір завдання';
   document.getElementById('sheetTitle').textContent=title;
+  const accentOption=document.getElementById('firstTaskAccentOption');
+  accentOption.hidden=mode!=='default';
+  accentOption.setAttribute('aria-pressed',String(firstTaskColorId===null));
+  document.getElementById('firstTaskAccentName').textContent=cName(accentColorId);
   const grid=document.getElementById('colorGrid');
   grid.innerHTML='';
   COLORS.forEach(c=>{
     const opt=document.createElement('div');opt.className='color-option';
-    const currentId=mode==='default'?defaultColorId:mode==='bulk'?null:tasks.find(t=>t.id===mode)?.colorId;
+    const currentId=mode==='default'?firstTaskColorId:mode==='bulk'?null:tasks.find(t=>t.id===mode)?.colorId;
     opt.innerHTML=`<button type="button" aria-label="${c.name}" class="color-swatch${c.id===currentId?' sel':''}" style="background:${c.hex}" data-cid="${c.id}"></button><div class="color-name">${c.name}</div>`;
     opt.querySelector('.color-swatch').addEventListener('click',()=>applyColor(c.id));
     grid.appendChild(opt);
@@ -1802,7 +1849,7 @@ function applyColor(cid){
     return;
   }
   if(colorSheetMode==='default'){
-    defaultColorId=cid;
+    firstTaskColorId=cid;
     save();
     updateNewColorPill();
   } else if(colorSheetMode==='bulk'){
@@ -1822,8 +1869,9 @@ function applyColor(cid){
 }
 
 function updateNewColorPill(){
-  document.getElementById('newColorDot').style.background=cHex(defaultColorId);
-  document.getElementById('newColorName').textContent=cName(defaultColorId);
+  const color=firstTaskColor();
+  document.getElementById('newColorDot').style.background=cHex(color);
+  document.getElementById('newColorName').textContent=firstTaskColorId?cName(color):'Як акцент застосунку';
 }
 
 // ── ACTION HISTORY (up to 5 steps) ───────────────────────────────
@@ -2734,6 +2782,15 @@ function renderTimeline(){
   const cap=document.createElement('div');cap.className='tl-cap';
   const capLabel=fromStart?'Завершення':'Дедлайн';
   cap.innerHTML=`<div><button type="button" class="tl-cap-time" aria-label="${capLabel} о ${timelineTime(endM)}. Утримуй, щоб посунути час" aria-expanded="${Boolean(timelineShift)}">${timelineTime(endM)}</button><div class="tl-cap-lbl">${capLabel}</div></div><div class="tl-cap-name">${escH(endName)}</div>`;
+  const eventActions=document.createElement('div');
+  eventActions.className='tl-event-actions';
+  const saveButton=document.createElement('button');
+  saveButton.type='button';
+  saveButton.className='tl-event-save';
+  saveButton.setAttribute('aria-label','Зберегти план як нову подію');
+  saveButton.title='Зберегти план як нову подію';
+  saveButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h13l4 4v13a1 1 0 0 1-1 1Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg>';
+  saveButton.addEventListener('click',()=>saveCurrentPlan());
   const deleteButton=document.createElement('button');
   deleteButton.type='button';
   deleteButton.className='tl-event-delete';
@@ -2744,7 +2801,8 @@ function renderTimeline(){
     deleteEventDialog.returnValue='';
     deleteEventDialog.showModal();
   });
-  cap.appendChild(deleteButton);
+  eventActions.append(saveButton,deleteButton);
+  cap.appendChild(eventActions);
   container.appendChild(cap);
   setupTimelineShift(cap,startM,anchor);
 }
@@ -2810,6 +2868,14 @@ function setupTimelineShift(cap,start,anchor){
 // ── UTILS ────────────────────────────────────────────────────────
 function escH(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
+const bottomNav=document.querySelector('.app > .tabs');
+const undoToast=document.getElementById('undoToast');
+function positionUndoToast(){
+  undoToast.style.setProperty('--bottom-nav-height',bottomNav.offsetHeight+'px');
+}
+positionUndoToast();
+new ResizeObserver(positionUndoToast).observe(bottomNav);
+
 let undoToastTimer, undoToastAction, undoToastScope;
 function showUndoToast(msg,action,duration,scope){
   hideUndoToast();
@@ -3021,7 +3087,6 @@ function deletePresetWithUndo(p){
 }
 // ── SAVED EVENTS ────────────────────────────────────────────────
 const eventList=document.getElementById('eventList');
-const saveEventButton=document.getElementById('saveCurrentEvent');
 const updateEventButton=document.getElementById('updateCurrentEvent');
 const eventLibraryDialog=document.getElementById('eventLibraryDialog');
 const eventNameField=document.getElementById('eventNameField');
@@ -3029,7 +3094,7 @@ const eventNameInput=document.getElementById('eventLibraryName');
 const eventLibraryError=document.getElementById('eventLibraryError');
 const eventDialogSave=eventLibraryDialog.querySelector('[value="save"]');
 const eventDialogDiscard=eventLibraryDialog.querySelector('[value="discard"]');
-let pendingEvent=null, eventToUpdate=null;
+let pendingEvent=null, eventToUpdate=null, pendingEventEdit=false;
 
 function currentPlan(){
   const name=(deadlineNameForm.hidden?dlName:deadlineNameInput.value).trim();
@@ -3051,21 +3116,33 @@ function activeSavedEvent(){
 function renderEventLibrary(){
   eventList.replaceChildren();
   document.getElementById('eventEmpty').hidden=events.length>0;
-  const activeEvent=activeSavedEvent();
-  updateEventButton.hidden=!activeEvent||eventMatchesPlan(activeEvent,currentPlan());
   for(const event of events){
     const row=document.createElement('li');
     row.className='event-row';
-    row.innerHTML='<button class="event-open" type="button"><span><span class="event-title"></span><span class="event-detail"></span></span><span class="event-chevron" aria-hidden="true">›</span></button><details class="event-menu" name="event-actions"><summary>⋯</summary><button class="settings-row danger" type="button">Видалити</button></details>';
+    row.innerHTML=`<div class="event-info"><span class="event-title"></span><span class="event-detail"></span></div>
+      <details class="event-menu" name="event-actions"><summary>⋯</summary>
+        <div class="event-menu-actions">
+          <button class="settings-row" data-action="edit" type="button">Редагувати подію</button>
+          <button class="settings-row danger" data-action="delete" type="button">Видалити</button>
+          <button class="settings-row" data-action="start" type="button">Розпочати</button>
+        </div>
+      </details>`;
     row.querySelector('.event-title').textContent=event.name;
     const time=event.planMode==='deadline'?`До ${event.dlTime}`:
       event.planMode==='clock'?`Початок о ${event.startClock}`:`Початок через ${event.startDelay} хв`;
     const count=event.tasks.length;
     const total=event.tasks.reduce((sum,task)=>sum+task.mins,0);
     row.querySelector('.event-detail').textContent=`${time} · ${count} ${taskWord(count)} · ${total} хв`;
-    row.querySelector('.event-open').addEventListener('click',()=>requestEventOpen(event));
     row.querySelector('summary').setAttribute('aria-label',`Дії для події «${event.name}»`);
-    row.querySelector('.event-menu button').addEventListener('click',()=>deleteSavedEvent(event));
+    const menu=row.querySelector('.event-menu');
+    menu.querySelector('.event-menu-actions').addEventListener('click',click=>{
+      const action=click.target.closest('button')?.dataset.action;
+      if(!action)return;
+      menu.open=false;
+      menu.querySelector('summary').focus();
+      if(action==='delete')deleteSavedEvent(event);
+      else requestEventOpen(event,action==='edit');
+    });
     eventList.append(row);
   }
 }
@@ -3082,7 +3159,8 @@ eventList.addEventListener('keydown',event=>{
   }
 });
 
-function showEventDialog(target,update){
+function showEventDialog(target,update,edit=false){
+  pendingEventEdit=edit;
   pendingEvent=target;
   eventToUpdate=update;
   const plan=currentPlan();
@@ -3095,7 +3173,7 @@ function showEventDialog(target,update){
   eventNameInput.value='';
   eventNameInput.setCustomValidity('');
   eventLibraryError.hidden=true;
-  eventDialogSave.textContent=target?'Зберегти й відкрити':update?'Оновити подію':'Зберегти план';
+  eventDialogSave.textContent=target?'Зберегти й відкрити':update?'Зберегти зміни':'Зберегти план';
   eventDialogDiscard.hidden=!target;
   eventLibraryDialog.showModal();
   (eventNameField.hidden?eventLibraryDialog.querySelector('[value="cancel"]'):eventNameInput).focus();
@@ -3125,10 +3203,10 @@ eventLibraryDialog.querySelector('form').addEventListener('submit',event=>{
   }
   const target=pendingEvent;
   eventLibraryDialog.close();
-  if(target)openSavedEvent(events.find(record=>record.id===target.id));
+  if(target)openSavedEvent(events.find(record=>record.id===target.id),pendingEventEdit);
   else{
     renderEventLibrary();
-    saveEventButton.focus();
+    (eventToUpdate?updateEventButton:document.querySelector('.tl-event-save'))?.focus();
   }
 });
 
@@ -3146,7 +3224,7 @@ function storeEventPlan(plan,previous){
   activeEventId=record.id;
   dlName=record.name;
   closeDeadlineName();
-  showToast(previous?'Подію оновлено':'План збережено');
+  showToast(previous?'Подію оновлено':'Нову подію збережено');
   return true;
 }
 
@@ -3161,22 +3239,30 @@ function saveCurrentPlan(previous=null){
     return;
   }
   renderEventLibrary();
-  saveEventButton.focus();
+  (previous?updateEventButton:document.querySelector('.tl-event-save'))?.focus();
 }
 
-saveEventButton.addEventListener('click',()=>saveCurrentPlan());
-updateEventButton.addEventListener('click',()=>saveCurrentPlan(activeSavedEvent()));
+updateEventButton.addEventListener('click',()=>{
+  const event=activeSavedEvent();
+  if(event)saveCurrentPlan(event);
+});
 
-function requestEventOpen(event){
+function requestEventOpen(event,edit){
   const plan=currentPlan();
   const active=activeSavedEvent();
+  if(edit&&active?.id===event.id){
+    goToPlan();
+    if(deadlineNameForm.hidden)deadlineNameToggle.click();
+    else deadlineNameInput.focus();
+    return;
+  }
   const hasContent=Boolean(plan.name)||plan.tasks.length>0;
   const hasSchedule=plan.planMode!=='deadline'||plan.dlTime!=='18:00';
   if((hasContent||hasSchedule)&&(!active||!eventMatchesPlan(active,plan))){
-    showEventDialog(event,active);
+    showEventDialog(event,active,edit);
     return;
   }
-  openSavedEvent(event);
+  openSavedEvent(event,edit);
 }
 
 function goToPlan(){
@@ -3185,7 +3271,7 @@ function goToPlan(){
   tab.focus({preventScroll:true});
 }
 
-function openSavedEvent(event){
+function openSavedEvent(event,edit){
   const {id,name,planMode:mode,dlTime:time,startClock:clock,startDelay:delay}=event;
   const nextTasks=event.tasks.map(task=>({...task,id:uid()}));
   try{
@@ -3210,6 +3296,7 @@ function openSavedEvent(event){
   closeDeadlineName();
   renderEmptyTimeline();
   goToPlan();
+  if(edit)deadlineNameToggle.click();
 }
 
 function deleteSavedEvent(event){
@@ -3528,7 +3615,7 @@ document.getElementById('addWithColor').addEventListener('click',()=>{
   openColorSheet('add');
   document.querySelector('#colorGrid .color-swatch')?.focus();
 });
-load();applyTheme();applyNumbering();applyBareMinutesSetting();applyPlanMode();renderTaskList();
+load();updateEventButton.hidden=!activeSavedEvent();applyTheme();applyNumbering();applyPlanMode();renderTaskList();
 updateDlTimeDisplay();
 closeDeadlineName();
 setInterval(updateStartModePreview,10000);
