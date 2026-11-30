@@ -282,55 +282,55 @@ const planTimeButton=document.getElementById('dlTimeBtn');
 const planModeLabels={deadline:'Встигнути до',clock:'Почати о',delay:'Почати через'};
 const planModeDialog=document.getElementById('planModeDialog');
 const planModeForm=document.getElementById('planModeForm');
-const planDeadlineInput=document.getElementById('planDeadline');
-const planClockInput=document.getElementById('planClock');
-const planDelayInput=document.getElementById('planDelay');
-const planTimeFields={
-  deadline:document.getElementById('planDeadlineField'),
-  clock:document.getElementById('planClockField'),
-  delay:document.getElementById('planDelayField'),
-};
+const planTimeInput=document.getElementById('planTimeValue');
+const planTimeLabel=document.getElementById('planTimeLabel');
+const planTimeLabels={deadline:'Час події · ГГ:ХХ',clock:'Час початку · ГГ:ХХ',delay:'Хвилин до старту'};
 const planTimeFeedback=document.getElementById('planTimeFeedback');
 const planModeConfirm=planModeForm.querySelector('.plan-mode-confirm');
-const planDelaySteps=planTimeFields.delay.querySelectorAll('[data-step]');
-let planModeTrigger, planViewportHeight;
+const planDelaySteps=planModeForm.querySelectorAll('[data-step]');
+const planTimeDraft={};
+let planModeTrigger, planViewportHeight, activePlanMode;
 
 function syncPlanViewport(){
   if(!planModeDialog.open)return;
   const viewport=window.visualViewport;
   const height=viewport?.height??window.innerHeight;
   const top=viewport?.offsetTop??0;
-  planModeDialog.style.setProperty('--plan-height',`${height}px`);
-  planModeDialog.style.setProperty('--plan-bottom',`${Math.max(0,window.innerHeight-top-height)}px`);
-  const keyboardOpen=planViewportHeight-height>100;
-  planModeDialog.classList.toggle('keyboard-open',keyboardOpen);
-  const active=document.activeElement;
-  if(keyboardOpen&&planModeForm.contains(active)&&active.matches('input:not([type=radio])')){
-    active.scrollIntoView({block:'nearest'});
-  }
+  const gap=8;
+  planModeDialog.style.setProperty('--plan-height',Math.max(0,height-gap*2)+'px');
+  const freeSpace=height-planModeDialog.offsetHeight;
+  const keyboardOpen=planViewportHeight-height>100&&(!viewport||viewport.scale===1);
+  const offset=keyboardOpen?freeSpace-gap:freeSpace/2;
+  planModeDialog.style.setProperty('--plan-offset',(top+Math.max(gap,offset))+'px');
 }
 
 function readPlanTime(){
   const mode=planModeForm.elements.mode.value;
-  const input=planTimeFields[mode].querySelector('input');
-  let value=input.value.trim();
+  let value=planTimeInput.value.trim();
   if(mode==='delay'){
-    if(!/^\d{1,4}$/.test(value)||Number(value)>1439)return {input,error:'Введіть від 0 до 1439 хвилин'};
-    return {input,value:Number(value)};
+    if(!/^\d{1,4}$/.test(value)||Number(value)>1439)return {error:'Введіть від 0 до 1439 хвилин'};
+    return {value:Number(value)};
   }
-  value=value.replace(/^(\d{2})(\d{2})$/,'$1:$2');
+  value=value.replace(/^(\d{2})(\d{2})$/,'$1:$2').replace(/^(\d):(\d{2})$/,'0$1:$2');
   if(!isClockTime(value)){
     const incomplete=/^\d{0,2}(?::\d?)?$|^\d{3}$/.test(value);
-    return {input,error:incomplete?'Впишіть години та хвилини':'Введіть час від 00:00 до 23:59'};
+    return {error:incomplete?'Впишіть години та хвилини':'Введіть час від 00:00 до 23:59'};
   }
-  return {input,value};
+  return {value};
 }
 
 function updatePlanModeForm(){
   const mode=planModeForm.elements.mode.value;
-  for(const [name,field] of Object.entries(planTimeFields))field.hidden=name!==mode;
-  const {input,value,error}=readPlanTime();
-  input.setAttribute('aria-invalid',String(Boolean(error)));
+  if(mode!==activePlanMode){
+    if(activePlanMode)planTimeDraft[activePlanMode]=planTimeInput.value;
+    activePlanMode=mode;
+    planTimeLabel.textContent=planTimeLabels[mode];
+    planTimeInput.maxLength=mode==='delay'?4:5;
+    planTimeInput.value=planTimeDraft[mode];
+    planDelaySteps.forEach(button=>{button.hidden=mode!=='delay';});
+  }
+  const {value,error}=readPlanTime();
+  planTimeInput.setAttribute('aria-invalid',String(Boolean(error)));
   planTimeFeedback.classList.toggle('invalid',Boolean(error));
   planModeConfirm.disabled=Boolean(error);
   if(mode==='delay'){
@@ -357,21 +357,38 @@ function openPlanMode(trigger=planTimeButton){
   planModeTrigger=trigger;
   planViewportHeight=window.visualViewport?.height??window.innerHeight;
   planModeForm.elements.mode.value=planMode;
-  planDeadlineInput.value=dlTime;
-  planClockInput.value=startClock||m2t(nowMin()+5);
-  planDelayInput.value=planMode==='delay'?String(startDelay):'0';
+  activePlanMode=null;
+  planTimeDraft.deadline=dlTime;
+  planTimeDraft.clock=startClock||m2t(nowMin()+5);
+  planTimeDraft.delay=planMode==='delay'?String(startDelay):'0';
+  planModeDialog.classList.remove('positioned');
   updatePlanModeForm();
   planModeDialog.showModal();
+  planTimeInput.setSelectionRange(0,planMode==='delay'?1:2);
   syncPlanViewport();
+  requestAnimationFrame(()=>planModeDialog.classList.add('positioned'));
 }
 
 planModeForm.addEventListener('input',updatePlanModeForm);
+planModeForm.addEventListener('pointerdown',event=>{
+  if(document.activeElement===planTimeInput&&event.target.closest('.plan-mode-choices label, [data-step]')){
+    event.preventDefault();
+  }
+});
+planModeForm.querySelectorAll('.plan-mode-choices label').forEach(label=>{
+  label.addEventListener('click',event=>{
+    if(document.activeElement!==planTimeInput)return;
+    event.preventDefault();
+    planModeForm.elements.mode.value=label.control.value;
+    updatePlanModeForm();
+  });
+});
 planDelaySteps.forEach(button=>button.addEventListener('click',()=>{
   const {value,error}=readPlanTime();
   if(error)return;
-  planDelayInput.value=String(Math.min(1439,Math.max(0,value+Number(button.dataset.step))));
+  planTimeInput.value=String(Math.min(1439,Math.max(0,value+Number(button.dataset.step))));
   updatePlanModeForm();
-  if(button.disabled){
+  if(button.disabled&&document.activeElement!==planTimeInput){
     const otherStep=planDelaySteps[button===planDelaySteps[0]?1:0];
     otherStep.focus({preventScroll:true});
   }
@@ -400,6 +417,7 @@ planModeForm.addEventListener('submit',event=>{
 });
 document.getElementById('planModeClose').addEventListener('click',()=>planModeDialog.close());
 planModeDialog.addEventListener('close',()=>planModeTrigger?.focus({preventScroll:true}));
+new ResizeObserver(syncPlanViewport).observe(planModeForm);
 window.visualViewport?.addEventListener('resize',syncPlanViewport);
 window.visualViewport?.addEventListener('scroll',syncPlanViewport);
 window.addEventListener('resize',syncPlanViewport);

@@ -115,17 +115,19 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .dl-time-btn:active{background:var(--border)}
 .plan-mode-dialog{
   --plan-error:light-dark(#a82e29,#ff9e97);
-  position:fixed;inset:auto 0 var(--plan-bottom,0px);margin:0 auto;
-  width:min(100%,480px);max-height:var(--plan-height,100dvh);
-  padding:14px 16px max(16px,env(safe-area-inset-bottom));
-  border:1px solid var(--border);border-radius:var(--r) var(--r) 0 0;
+  position:fixed;inset:0 0 auto;margin:0 auto;
+  width:min(calc(100% - 24px),480px);max-height:var(--plan-height,calc(100dvh - 16px));
+  padding:14px 16px 16px;
+  border:1px solid var(--border);border-radius:var(--r);
+  transform:translateY(var(--plan-offset,8px));
   background:var(--surface);color:var(--text);box-shadow:var(--shadow);
   overflow:auto;overscroll-behavior:contain;
 }
-.plan-mode-dialog.keyboard-open{padding-bottom:12px}
+@media (prefers-reduced-motion:no-preference){
+  .plan-mode-dialog.positioned{transition:transform .18s ease-out}
+}
 .plan-mode-dialog::backdrop{background:var(--overlay)}
 .plan-mode-dialog form{display:grid;gap:10px}
-.plan-mode-dialog .sheet-handle{margin-bottom:0}
 .plan-mode-dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .plan-mode-dialog h2{font-size:18px}
 .plan-mode-dialog button,.plan-time-field input,.plan-mode-choices span{
@@ -137,7 +139,11 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .plan-time-field{display:grid;gap:6px;font-size:13px;color:var(--text2)}
 .plan-time-field input{width:100%;min-width:0;padding:0 12px;font-size:23px;font-variant-numeric:tabular-nums}
 .plan-time-field input[aria-invalid=true]{border-color:var(--plan-error)}
-.plan-delay-controls{display:grid;grid-template-columns:minmax(0,1fr) 54px 54px;gap:6px}
+.plan-time-field input[type="search"]{appearance:none}
+.plan-time-field input::-webkit-search-cancel-button{display:none}
+.plan-delay-controls{display:flex;gap:6px}
+.plan-delay-controls input{flex:1}
+.plan-delay-controls button{flex:0 0 54px}
 .plan-time-feedback{min-height:1.4em;font-size:13px;color:var(--text2)}
 .plan-time-feedback.invalid{color:var(--plan-error)}
 .plan-mode-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;border:0;min-width:0}

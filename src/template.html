@@ -150,7 +150,7 @@
     </div>
   </div>
 
-  <p class="app-version">Версія 0.21</p>
+  <p class="app-version">Версія 0.21.1</p>
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
 </section>
 <dialog class="add-task-dialog" id="addTaskDialog" aria-labelledby="addTaskTitle">
@@ -174,23 +174,14 @@
 
 <!-- TIME PICKER SHEET -->
 <dialog class="plan-mode-dialog" id="planModeDialog" aria-labelledby="planModeTitle">
-  <form id="planModeForm" method="dialog">
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <header><h2 id="planModeTitle">Коли плануємо</h2><button type="button" id="planModeClose" aria-label="Закрити" autofocus>×</button></header>
-    <label class="plan-time-field" id="planDeadlineField">
-      <span>Час події · ГГ:ХХ</span>
-      <input type="text" id="planDeadline" inputmode="numeric" maxlength="5" autocomplete="off" enterkeyhint="done" aria-describedby="planTimeFeedback">
-    </label>
-    <label class="plan-time-field" id="planClockField" hidden>
-      <span>Час початку · ГГ:ХХ</span>
-      <input type="text" id="planClock" inputmode="numeric" maxlength="5" autocomplete="off" enterkeyhint="done" aria-describedby="planTimeFeedback">
-    </label>
-    <div class="plan-time-field" id="planDelayField" hidden>
-      <label for="planDelay">Хвилин до старту</label>
+  <form id="planModeForm" method="dialog" autocomplete="off">
+    <header><h2 id="planModeTitle">Коли плануємо</h2><button type="button" id="planModeClose" aria-label="Закрити">×</button></header>
+    <div class="plan-time-field">
+      <label for="planTimeValue" id="planTimeLabel">Час події · ГГ:ХХ</label>
       <div class="plan-delay-controls">
-        <input type="text" id="planDelay" inputmode="numeric" maxlength="4" autocomplete="off" enterkeyhint="done" aria-describedby="planTimeFeedback">
-        <button type="button" data-step="-10" aria-label="Зменшити затримку на 10 хвилин">−10</button>
-        <button type="button" data-step="10" aria-label="Збільшити затримку на 10 хвилин">+10</button>
+        <input type="search" role="textbox" id="planTimeValue" autofocus inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-describedby="planTimeFeedback">
+        <button type="button" data-step="-10" aria-label="Зменшити затримку на 10 хвилин" hidden>−10</button>
+        <button type="button" data-step="10" aria-label="Збільшити затримку на 10 хвилин" hidden>+10</button>
       </div>
     </div>
     <p id="planTimeFeedback" class="plan-time-feedback" aria-live="polite"></p>
