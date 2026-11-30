@@ -417,20 +417,20 @@ function updateStartModePreview(){
   planTimeButton.setAttribute('aria-label',description+'. Довге натискання змінює режим');
 }
 
-function setupPlanTimeButton(){
+function setupPressActions(button, onClick, onLongPress){
   let press=null, suppressClick=false;
   function cancelPress(event){
     if(event&&event.pointerId!==press?.id)return;
     clearTimeout(press?.timer);
     press=null;
   }
-  planTimeButton.addEventListener('pointerdown',event=>{
+  button.addEventListener('pointerdown',event=>{
     if(!event.isPrimary||event.button!==0)return;
     suppressClick=false;
     const timer=setTimeout(()=>{
       suppressClick=true;
-      planTimeButton.setPointerCapture(event.pointerId);
-      openPlanMode();
+      button.setPointerCapture(event.pointerId);
+      onLongPress();
     },650);
     press={id:event.pointerId,x:event.clientX,y:event.clientY,timer};
   });
@@ -442,16 +442,15 @@ function setupPlanTimeButton(){
   window.addEventListener('pointerup',cancelPress);
   window.addEventListener('pointercancel',cancelPress);
   window.addEventListener('blur',()=>cancelPress());
-  planTimeButton.addEventListener('contextmenu',event=>event.preventDefault());
-  planTimeButton.addEventListener('click',event=>{
+  button.addEventListener('contextmenu',event=>event.preventDefault());
+  button.addEventListener('click',event=>{
     if(event.detail&&suppressClick){suppressClick=false;return;}
-    if(planMode==='deadline')openTimePicker();
-    else openPlanMode();
+    onClick();
   });
-  planTimeButton.addEventListener('keydown',event=>{
+  button.addEventListener('keydown',event=>{
     if(event.key!=='Enter'||!event.shiftKey)return;
     event.preventDefault();
-    if(!event.repeat)openPlanMode();
+    if(!event.repeat)onLongPress();
   });
 }
 
@@ -475,7 +474,9 @@ function toggleSelect(id){
 }
 function updateSelBar(){
   const bar=document.getElementById('selBar');
-  bar.hidden=!selMode;
+  document.getElementById('planHeader').classList.toggle('selecting',selMode);
+  document.getElementById('planEvent').inert=selMode;
+  bar.inert=!selMode;
   document.getElementById('taskCard').classList.toggle('sel-mode',selMode);
   document.getElementById('taskListInner').classList.toggle('selecting',selMode);
   document.getElementById('selCount').textContent=`Вибрано ${selectedIds.size}`;
@@ -713,19 +714,19 @@ function setupTaskDrag(){
 }
 
 // ── COLOR SHEET ──────────────────────────────────────────────────
-let colorSheetMode=''; // 'bulk' | 'default' | taskId
+let colorSheetMode=''; // 'bulk' | 'default' | 'add' | taskId
 
 function openColorSheet(mode){
   colorSheetMode=mode;
-  document.getElementById('newColorPill').hidden=mode==='default';
-  const title=mode==='bulk'?'Колір для вибраних':mode==='default'?'Колір першого завдання':'Колір завдання';
+  document.getElementById('newColorPill').hidden=mode==='default'||mode==='add';
+  const title=mode==='add'?'Колір нового завдання':mode==='bulk'?'Колір для вибраних':mode==='default'?'Колір першого завдання':'Колір завдання';
   document.getElementById('sheetTitle').textContent=title;
   const grid=document.getElementById('colorGrid');
   grid.innerHTML='';
   COLORS.forEach(c=>{
     const opt=document.createElement('div');opt.className='color-option';
     const currentId=mode==='default'?defaultColorId:mode==='bulk'?null:tasks.find(t=>t.id===mode)?.colorId;
-    opt.innerHTML=`<div class="color-swatch${c.id===currentId?' sel':''}" style="background:${c.hex}" data-cid="${c.id}"></div><div class="color-name">${c.name}</div>`;
+    opt.innerHTML=`<button type="button" aria-label="${c.name}" class="color-swatch${c.id===currentId?' sel':''}" style="background:${c.hex}" data-cid="${c.id}"></button><div class="color-name">${c.name}</div>`;
     opt.querySelector('.color-swatch').addEventListener('click',()=>applyColor(c.id));
     grid.appendChild(opt);
   });
@@ -741,6 +742,11 @@ function applyColor(cid){
     const t=presetEditTasks.find(t=>t.id===tid);
     if(t){t.colorId=cid;renderPresetEditList();}
     closeColorSheet();return;
+  }
+  if(colorSheetMode==='add'){
+    closeColorSheet();
+    addTask(cid);
+    return;
   }
   if(colorSheetMode==='default'){
     defaultColorId=cid;
@@ -1148,9 +1154,11 @@ function makeTaskRow(t,i){
 }
 
 // ── ADD TASK ─────────────────────────────────────────────────────
-function addTask(){
+function addTask(colorId){
   if(selMode)return;
-  tasks.push(createBlankTask(tasks.at(-1)));
+  const task=createBlankTask(tasks.at(-1));
+  if(colorId)task.colorId=colorId;
+  tasks.push(task);
   save();renderTaskList();
   setTimeout(()=>{
     const rows=document.querySelectorAll('.task-row');
@@ -1995,7 +2003,25 @@ function importJSON(e){
   reader.readAsText(file);
 }
 setupTaskDrag();
-setupPlanTimeButton();
+setupPressActions(planTimeButton,()=>{
+  if(planMode==='deadline')openTimePicker();
+  else openPlanMode();
+},()=>openPlanMode());
+
+const addTaskButton=document.getElementById('addTaskButton');
+const addTaskDialog=document.getElementById('addTaskDialog');
+setupPressActions(addTaskButton,()=>addTask(),()=>{
+  if(!selMode&&!addTaskDialog.open)addTaskDialog.showModal();
+});
+document.getElementById('addFromPreset').addEventListener('click',()=>{
+  addTaskDialog.close();
+  openPresets('pick');
+});
+document.getElementById('addWithColor').addEventListener('click',()=>{
+  addTaskDialog.close();
+  openColorSheet('add');
+  document.querySelector('#colorGrid .color-swatch')?.focus();
+});
 load();applyTheme();applyNumbering();applyBareMinutesSetting();applyPlanMode();renderTaskList();
 updateDlTimeDisplay();
 closeDeadlineName();

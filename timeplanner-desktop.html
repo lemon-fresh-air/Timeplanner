@@ -176,14 +176,20 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 /* ── TASK LIST ── */
 .task-card{margin-bottom:14px}
 
+/* Keep both header states in one slot so selection never moves the task rows. */
+.plan-header{display:grid;flex-shrink:0}
+.plan-header.selecting{position:sticky;top:0;z-index:20}
+.plan-header > *{grid-area:1 / 1;min-width:0;align-self:start}
+.plan-event,.sel-bar{transition:opacity .18s ease,transform .18s ease,visibility .18s}
+.plan-event,.plan-header.selecting .sel-bar{opacity:1;visibility:visible;transform:none}
+.plan-header.selecting .plan-event,.plan-header .sel-bar[inert]{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-4px)}
+
 /* selection mode bar */
 .sel-bar{
   display:flex;align-items:center;gap:8px;flex-shrink:0;
   padding:8px;background:var(--surface);border:1px solid var(--border);
   border-radius:var(--r-sm);margin-bottom:8px;
-  position:sticky;top:0;z-index:20;
 }
-.sel-bar[hidden]{display:none}
 .sel-count{font-size:14px;font-weight:700;color:var(--text)}
 .sel-actions{display:flex;gap:4px;margin-left:auto}
 .sel-action{
@@ -248,10 +254,21 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
   font-variant-numeric:tabular-nums;
 }
 .task-list-inner.show-num .task-num{display:block}
-.sel-mode .task-num{display:none}
-.sel-mode .color-dot{background:transparent!important;border:1.5px solid var(--text3);width:18px;height:18px;border-radius:5px;display:grid;place-items:center}
+.task-num{transition:opacity .15s,visibility .15s}
+.sel-mode .task-num{opacity:0;visibility:hidden}
+.task-left .color-dot{
+  width:18px;height:18px;border:1.5px solid transparent;
+  display:grid;place-items:center;transform:scale(.667);
+  transition:transform .15s,background-color .15s,border-color .15s,border-radius .15s;
+}
+.sel-mode .color-dot{background:transparent!important;border-color:var(--text3);border-radius:5px;transform:none}
 .sel-mode .selected .color-dot{background:var(--task-color)!important;border-color:var(--task-color);color:#111}
-.sel-mode .selected .color-dot::after{content:'✓';font:bold 14px/1 var(--font)}
+.task-left .color-dot::after{content:'✓';font:bold 14px/1 var(--font);opacity:0;transition:opacity .15s}
+.sel-mode .selected .color-dot::after{opacity:1}
+
+@media (prefers-reduced-motion:reduce){
+  .plan-event,.sel-bar,.task-row,.task-num,.task-left .color-dot,.task-left .color-dot::after{transition:none}
+}
 
 .task-drag-source{opacity:.3}
 .task-drag-preview{position:fixed;top:0;left:0;z-index:100;pointer-events:none}
@@ -306,7 +323,6 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .task-del:active{background:#FFE5E5;color:#D63031}
 .sel-mode .task-name-inp,.sel-mode .duration-button{pointer-events:none}
 /* add task */
-.add-task-row{margin-top:6px;padding:2px 14px 2px 6px}
 .add-task-btn{
   width:100%;min-height:var(--tap);display:flex;align-items:center;gap:10px;
   background:transparent;border:none;font-family:var(--font);font-size:15px;
@@ -386,7 +402,7 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 
 /* ── TIMELINE ── */
 .tl-header{background:var(--surface);border-radius:var(--r);padding:18px 20px;margin-bottom:14px;box-shadow:var(--shadow);display:flex;justify-content:space-between;align-items:center}
-.tl-now-banner{display:none;align-items:center;gap:5px;font-size:11px;font-weight:600;color:var(--text2);margin:4px 0 8px}
+.tl-now-banner{display:none;align-items:center;gap:5px;color:var(--text2);margin:4px 0 8px}
 .tl-now-banner.show{display:flex}
 .tl-now-dot{width:6px;height:6px;border-radius:50%;background:#2D9E6B;flex-shrink:0;animation:tlPulse 1.6s ease-in-out infinite}
 .tl-now-banner.waiting .tl-now-dot{background:#D4A017;animation:none}
@@ -395,11 +411,10 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-task-row.tl-now{background:rgba(255,255,255,.18);margin:0 -10px;padding:6px 10px;border-radius:8px;border-bottom-color:transparent}
 .tl-task-row.before-now{border-bottom-color:transparent}
 .tl-task-row.tl-now .tl-task-start{color:#fff}
-.tl-task-row.tl-now .tl-task-name{font-weight:700}
-.tl-hl{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);margin-bottom:4px}
-.tl-start-time{font-size:42px;font-weight:700;letter-spacing:-.03em;line-height:1}
-.tl-end-time{font-size:20px;font-weight:700;color:var(--text2)}
-.tl-end-name{font-size:13px;color:var(--text3);margin-top:2px}
+.tl-hl{letter-spacing:.1em;text-transform:uppercase;color:var(--text3);margin-bottom:4px}
+.tl-start-time{letter-spacing:-.03em;line-height:1}
+.tl-end-time{color:var(--text2)}
+.tl-end-name{color:var(--text3);margin-top:2px}
 .hint-bar{text-align:center;font-size:12px;color:var(--text3);padding:4px 0 14px}
 
 .tl-group{margin-bottom:14px;animation:fadeUp .2s ease both}
@@ -412,10 +427,10 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-inner{padding:12px 14px;display:flex;flex-direction:column;gap:0;transition:padding .32s cubic-bezier(.4,0,.2,1)}
 .tl-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px;flex-shrink:0;transition:margin .32s cubic-bezier(.4,0,.2,1)}
 .tl-title-row{display:flex;align-items:baseline;gap:9px;min-width:0}
-.tl-name-inp{font-size:26px;font-weight:800;color:white;letter-spacing:-.02em;line-height:1;background:transparent;border:none;outline:none;padding:0;font-family:var(--font);min-width:0;width:100%;max-width:190px}
+.tl-name-inp{color:white;letter-spacing:-.02em;line-height:1;background:transparent;border:none;outline:none;padding:0;font-family:var(--font);min-width:0;width:100%;max-width:190px}
 .tl-name-inp::placeholder{color:rgba(255,255,255,.6)}
-.tl-time{font-size:26px;font-weight:800;color:white;letter-spacing:-.02em;line-height:1;transition:font-size .32s cubic-bezier(.4,0,.2,1)}
-.tl-dur-label{font-size:11px;color:rgba(255,255,255,.55);margin-top:2px;max-height:20px;opacity:1;overflow:hidden;transition:max-height .32s cubic-bezier(.4,0,.2,1),opacity .2s ease,margin .32s cubic-bezier(.4,0,.2,1)}
+.tl-time{color:white;letter-spacing:-.02em;line-height:1;transition:font-size .32s cubic-bezier(.4,0,.2,1)}
+.tl-dur-label{color:rgba(255,255,255,.55);margin-top:2px;max-height:20px;opacity:1;overflow:hidden;transition:max-height .32s cubic-bezier(.4,0,.2,1),opacity .2s ease,margin .32s cubic-bezier(.4,0,.2,1)}
 .tl-actions{display:flex;gap:8px;opacity:0;pointer-events:none;transition:opacity .15s;flex-shrink:0}
 .tl-block.sel .tl-actions{opacity:1;pointer-events:all}
 .tl-act{width:var(--tap);height:var(--tap);border-radius:var(--r-xs);border:none;font-size:16px;display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -430,14 +445,14 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-block.collapsed .tl-tasks{opacity:0}
 .tl-summary{display:grid;grid-template-rows:0fr;transition:grid-template-rows .32s cubic-bezier(.4,0,.2,1)}
 .tl-summary>.tl-summary-inner{overflow:hidden;min-height:0}
-.tl-summary-text{font-size:15px;font-weight:700;color:rgba(255,255,255,.78);padding-top:4px;opacity:0;transition:opacity .18s ease}
+.tl-summary-text{color:rgba(255,255,255,.78);padding-top:4px;opacity:0;transition:opacity .18s ease}
 .tl-block.collapsed .tl-summary{grid-template-rows:1fr}
 .tl-block.collapsed .tl-summary-text{opacity:1;transition-delay:.1s}
-.tl-task-row{display:flex;align-items:baseline;gap:8px;font-size:16px;color:rgba(255,255,255,.9);padding:9px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+.tl-task-row{display:flex;align-items:baseline;gap:8px;color:rgba(255,255,255,.9);padding:9px 0;border-bottom:1px solid rgba(255,255,255,.1)}
 .tl-task-row:last-child{border-bottom:none}
-.tl-task-start{font-size:15px;color:rgba(255,255,255,.7);flex-shrink:0;min-width:40px;font-weight:600}
+.tl-task-start{color:rgba(255,255,255,.7);flex-shrink:0;min-width:40px;}
 .tl-task-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tl-task-dur{font-size:14px;color:rgba(255,255,255,.72);flex-shrink:0;font-weight:600}
+.tl-task-dur{color:rgba(255,255,255,.72);flex-shrink:0;}
 .tl-toggle{border:none;border-radius:6px;cursor:pointer}
 .tl-block.collapsed .tl-tasks-wrap{margin-top:0}
 
@@ -447,9 +462,9 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-cap{position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:start;gap:14px;margin:0 0 40px;padding:12px 8px 2px 40px;color:var(--text)}
 .tl-cap::before{content:"";position:absolute;inset:0 auto auto 11px;width:2px;height:28px;background:var(--text2)}
 .tl-cap::after{content:"";position:absolute;inset:21px auto auto 5px;width:14px;height:14px;border:2px solid var(--text);border-radius:50%;background:var(--bg)}
-.tl-cap-lbl{margin-top:2px;font-size:12px;font-weight:600;color:var(--text2)}
-.tl-cap-name{padding-top:5px;font-size:16px;font-weight:700;overflow-wrap:anywhere}
-.tl-cap-time{min-height:44px;padding:0 6px;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--surface);color:var(--text);font:750 26px/32px var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none}
+.tl-cap-lbl{margin-top:2px;color:var(--text2)}
+.tl-cap-name{padding-top:5px;overflow-wrap:anywhere}
+.tl-cap-time{min-height:44px;padding:0 6px;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--surface);color:var(--text);font-family:var(--font);line-height:32px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none}
 .tl-cap-time[aria-expanded=true]{border-color:var(--button-accent)}
 .tl-shift{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
 .tl-shift button{flex:1;min-width:44px;min-height:44px;padding:0 8px;border:0;border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:700 14px var(--font);white-space:nowrap;cursor:pointer}
@@ -472,9 +487,6 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 
 .duration-button{min-height:42px;min-width:68px;padding:0 8px;border:0;border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:600 14px var(--font);font-variant-numeric:tabular-nums;cursor:pointer}
 .dur-wrap[hidden],#newColorPill[hidden]{display:none}
-.add-task-row{display:flex;align-items:center;gap:8px}
-.add-task-row .add-task-btn{flex:0 1 auto;width:auto;min-height:44px}
-.preset-shortcut{color:var(--text2);font-weight:500}
 .tl-group{margin-bottom:10px}
 .tl-block{background:none;margin-bottom:0;--rail-inset:28px;--rail-color:var(--group-color);--rail-fill:color-mix(in srgb,var(--group-color) 11%,var(--surface));overflow:visible;min-height:0}
 .tl-block::before{content:"";position:absolute;inset-block:21px -31px;inset-inline-start:11px;width:2px;background:var(--group-color);pointer-events:none}
@@ -484,10 +496,10 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-top,.tl-block.collapsed .tl-top{position:relative;margin:0;margin-inline-start:var(--rail-inset);padding:7px 8px 7px 12px;min-height:48px;gap:8px;align-items:center;background:var(--rail-fill);border-radius:var(--r-sm)}
 .tl-top::before{content:"";position:absolute;inset-inline-start:-22px;top:calc(50% - 6px);width:12px;height:12px;border-radius:50%;background:var(--group-color)}
 .tl-title-row{flex:1;min-width:0;gap:8px}
-.tl-time,.tl-block.collapsed .tl-time{font-size:20px;color:var(--rail-color);font-variant-numeric:tabular-nums;flex-shrink:0}
-.tl-name-inp,.tl-block.collapsed .tl-name-inp{font-size:16px;color:var(--rail-color);max-width:none}
+.tl-time,.tl-block.collapsed .tl-time{color:var(--rail-color);font-variant-numeric:tabular-nums;flex-shrink:0}
+.tl-name-inp,.tl-block.collapsed .tl-name-inp{color:var(--rail-color);max-width:none}
 .tl-name-inp::placeholder{color:var(--rail-color)}
-.tl-dur-label,.tl-block.collapsed .tl-dur-label{font-size:12px;font-weight:650;color:var(--rail-color);margin:0;max-height:none;opacity:1;white-space:nowrap}
+.tl-dur-label,.tl-block.collapsed .tl-dur-label{color:var(--rail-color);margin:0;max-height:none;opacity:1;white-space:nowrap}
 .tl-toggle,.tl-block.collapsed .tl-toggle{display:grid;place-items:center;flex:0 0 32px;width:32px;min-height:32px;padding:0;background:transparent;color:var(--rail-color)}
 .tl-toggle svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .tl-toggle[aria-expanded="false"] svg{transform:rotate(180deg)}
@@ -501,30 +513,45 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-task-row.tl-now{background:var(--rail-fill)}
 .tl-task-start,.tl-task-row.tl-now .tl-task-start{color:var(--rail-color);font-variant-numeric:tabular-nums}
 .tl-task-dur{color:var(--text2);font-variant-numeric:tabular-nums}
+[data-dark] .tl-task-row.tl-now .tl-task-dur{color:var(--text)}
 .tl-task-row.tl-now.has-progress{
-  margin-inline-start:var(--rail-inset);padding-inline-start:12px;
-  display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;row-gap:5px;
+  margin-inline-start:var(--rail-inset);padding:10px 12px 14px;
+  display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;row-gap:8px;
 }
 .tl-task-row.has-progress::before{inset-inline-start:calc(8px - var(--rail-inset));top:15px}
 .tl-task-row.has-progress::after{inset-inline-start:12px}
 .tl-task-progress{
-  --progress-track:#babac3;
+  --progress-track:#e0deda;
   --progress-fill:var(--group-color);
   grid-column:1/-1;display:flex;align-items:center;gap:10px;
-  min-height:34px;margin-top:3px;padding:6px 8px;border-radius:var(--r-xs);
-  background:color-mix(in srgb,var(--group-color) 21%,var(--surface));
-  color:var(--text);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;
+  min-height:18px;
+  color:var(--text);font-variant-numeric:tabular-nums;
 }
 [data-dark] .tl-task-progress{
-  --progress-track:#62626b;
+  --progress-track:#535356;
 }
 .tl-task-progress span{flex-shrink:0}
 .tl-task-progress progress{flex:1;width:0;min-width:0;height:8px;border:0;border-radius:99px;appearance:none;background:var(--progress-track);color:var(--progress-fill);accent-color:var(--progress-fill);overflow:hidden}
 .tl-task-progress progress::-webkit-progress-bar{background:var(--progress-track)}
 .tl-task-progress progress::-webkit-progress-value{background:var(--progress-fill);border-radius:99px}
 .tl-task-progress progress::-moz-progress-bar{background:var(--progress-fill);border-radius:99px}
+/* Timeline type scale */
+.tl-start-time,.tl-cap-time,.tl-end-time,.tl-time,.tl-task-start{
+  font-variant-numeric:tabular-nums;
+}
+.tl-start-time{font-size:40px;font-weight:700}
+.tl-cap-time{font-size:24px;font-weight:700}
+.tl-end-time,.tl-time{font-size:20px;font-weight:700}
+.tl-name-inp,.tl-cap-name{font-size:16px;font-weight:700}
+.tl-task-row{font-size:16px;font-weight:400}
+.tl-task-start,.tl-task-row.tl-now .tl-task-name{font-weight:600}
+.tl-end-name,.tl-dur-label,.tl-task-dur,.tl-task-progress,.tl-summary-text{
+  font-size:14px;font-weight:600;
+}
+.tl-hl,.tl-cap-lbl,.tl-now-banner{font-size:12px;font-weight:600}
+
 .tl-task-name{white-space:normal;overflow-wrap:anywhere}
-.tl-summary-text{padding:4px 8px 2px 40px;font-size:12px;color:var(--text2)}
+.tl-summary-text{padding:4px 8px 2px 40px;color:var(--text2)}
 #app-update{padding:8px 16px;background:var(--surface2);color:var(--text);font-size:14px}
 #app-update button{min-height:44px;margin-inline-start:8px;padding:0 12px;border:0;border-radius:var(--r-xs);background:var(--text);color:var(--bg);font:inherit;cursor:pointer}
 .app-version{padding:8px 12px;color:var(--text2);font-size:12px}
@@ -533,10 +560,46 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
   display:grid;place-items:center;width:60px;height:60px;
   margin:0 0 10px auto;padding:0;border:0;border-radius:var(--r);
   background:var(--button-accent);color:var(--on-button-accent);box-shadow:var(--shadow);
-  font:400 32px/1 var(--font);cursor:pointer;
+  font:400 32px/1 var(--font);cursor:pointer;touch-action:manipulation;-webkit-touch-callout:none;
 }
 .add-task-fab:active{opacity:.82}
 #taskCard.sel-mode ~ .build-sticky .add-task-fab{visibility:hidden}
+
+.add-task-dialog{
+  position:fixed;inset:auto 0 0;margin:0 auto;
+  width:min(480px,calc(100% - 24px));max-height:calc(100dvh - 24px);
+  padding:16px 16px max(16px,env(safe-area-inset-bottom));overflow:auto;
+  border:1px solid var(--border);border-radius:var(--r) var(--r) 0 0;
+  background:var(--surface);color:var(--text);box-shadow:var(--shadow);
+}
+.add-task-dialog[open]{animation:add-task-open .2s ease-out}
+.add-task-dialog::backdrop{background:var(--overlay)}
+.add-task-dialog form{display:grid;gap:8px}
+.add-task-dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.add-task-dialog h2{font-size:18px}
+.add-task-close,.add-task-choice{border:0;color:var(--text);cursor:pointer}
+.add-task-close{width:44px;height:44px;background:transparent;font:400 24px var(--font)}
+.add-task-choice{
+  --choice-color:#2D9E6B;
+  display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 10px;
+  border-radius:var(--r-sm);background:color-mix(in srgb,var(--choice-color) 13%,var(--surface));
+  text-align:start;font:650 15px var(--font);
+}
+#addWithColor{--choice-color:#9B59B6}
+.add-task-choice svg{
+  width:36px;height:36px;flex:none;padding:7px;border-radius:var(--r-xs);
+  background:var(--surface);fill:none;stroke:currentColor;
+  stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;
+}
+.add-task-choice .add-task-chevron{width:16px;height:16px;margin-inline-start:auto;padding:0;background:none;color:var(--text2)}
+.add-task-choice:hover,.add-task-choice:active{background:color-mix(in srgb,var(--choice-color) 22%,var(--surface))}
+.add-task-dialog button:focus-visible,.color-swatch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@keyframes add-task-open{
+  from{opacity:0;transform:translateY(12px)}
+}
+@media (prefers-reduced-motion:reduce){
+  .add-task-dialog[open]{animation:none}
+}
 /* Desktop-only presentation, embedded into timeplanner-desktop.html. */
 html,body{overflow:auto}
 .app{max-width:none;min-height:100dvh;height:100dvh;padding:0 clamp(20px,3vw,56px)}
@@ -576,7 +639,6 @@ html,body{overflow:auto}
   .tl-block:hover .tl-actions{opacity:1;pointer-events:all}
   .tl-name-inp{max-width:min(24vw,360px)}
   .tl-tasks{gap:0}
-  .tl-task-row{font-size:17px}
 }
 @media (max-width:899px){
   .app{height:100dvh;padding:0 14px}
@@ -607,48 +669,46 @@ html,body{overflow:auto}
   <div class="panel active" id="panel-plan">
     <h2 class="panel-title">План завдань</h2>
 
-    <div class="dl-card">
-      <div class="dl-left" id="deadlinePlan">
-        <div class="dl-eyebrow">До події</div>
-        <button class="dl-name-toggle" id="dlNameToggle" type="button" aria-controls="dlNameForm" aria-expanded="false">＋ Додати назву</button>
+    <div class="plan-header" id="planHeader">
+      <div class="plan-event" id="planEvent">
+        <div class="dl-card">
+          <div class="dl-left" id="deadlinePlan">
+            <div class="dl-eyebrow">До події</div>
+            <button class="dl-name-toggle" id="dlNameToggle" type="button" aria-controls="dlNameForm" aria-expanded="false">＋ Додати назву</button>
+          </div>
+          <div class="dl-left" id="startPlan" hidden>
+            <div class="dl-eyebrow" id="startModeLabel">Почати о</div>
+            <div class="start-result" id="startModeFinish"></div>
+          </div>
+          <button class="dl-time-btn" id="dlTimeBtn" type="button" aria-haspopup="dialog" aria-keyshortcuts="Shift+Enter" title="Довге натискання або Shift+Enter відкриває режими планування">
+            <span id="dlTimeDisplay">18:00</span>
+            <span id="startModeTime" hidden>—</span>
+          </button>
+        </div>
+        <form class="dl-name-form" id="dlNameForm" hidden>
+          <input class="dl-name-inp" id="dlName" autocomplete="off" enterkeyhint="done" aria-label="Назва події" placeholder="Назва події">
+          <button type="submit">Готово</button>
+        </form>
       </div>
-      <div class="dl-left" id="startPlan" hidden>
-        <div class="dl-eyebrow" id="startModeLabel">Почати о</div>
-        <div class="start-result" id="startModeFinish"></div>
+      <div class="sel-bar" id="selBar" inert>
+        <button class="sel-action sel-icon" type="button" aria-label="Завершити виділення" title="Завершити виділення" onclick="exitSelMode()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>
+        <span class="sel-count" id="selCount" role="status"></span>
+        <div class="sel-actions" role="group" aria-label="Дії з вибраними завданнями">
+          <button class="sel-action sel-icon" type="button" aria-label="Змінити колір" title="Змінити колір" aria-haspopup="dialog" onclick="openColorSheet('bulk')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18h1a1.5 1.5 0 0 0 1.1-2.5 1.5 1.5 0 0 1 1.1-2.5H17a5 5 0 0 0 5-5 9 9 0 0 0-10-8Z"/><path d="M7 11h.01M10 7h.01M15 7h.01M18 11h.01"/></svg></button>
+          <button class="sel-action sel-icon" type="button" aria-label="Змінити тривалість" title="Змінити тривалість" aria-haspopup="dialog" onclick="openBulkDuration()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+          <button class="sel-action sel-icon sel-del-btn" type="button" aria-label="Видалити вибрані завдання" title="Видалити вибрані завдання" onclick="bulkDelete()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 6l1 15h10l1-15M9 3h6"/></svg></button>
+        </div>
       </div>
-      <button class="dl-time-btn" id="dlTimeBtn" type="button" aria-haspopup="dialog" aria-keyshortcuts="Shift+Enter" title="Довге натискання або Shift+Enter відкриває режими планування">
-        <span id="dlTimeDisplay">18:00</span>
-        <span id="startModeTime" hidden>—</span>
-      </button>
     </div>
-    <form class="dl-name-form" id="dlNameForm" hidden>
-      <input class="dl-name-inp" id="dlName" autocomplete="off" enterkeyhint="done" aria-label="Назва події" placeholder="Назва події">
-      <button type="submit">Готово</button>
-    </form>
-
     <!-- Task card -->
-    <div class="sel-bar" id="selBar" hidden>
-      <button class="sel-action sel-icon" type="button" aria-label="Завершити виділення" title="Завершити виділення" onclick="exitSelMode()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>
-      <span class="sel-count" id="selCount" role="status"></span>
-      <div class="sel-actions" role="group" aria-label="Дії з вибраними завданнями">
-        <button class="sel-action sel-icon" type="button" aria-label="Змінити колір" title="Змінити колір" aria-haspopup="dialog" onclick="openColorSheet('bulk')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18h1a1.5 1.5 0 0 0 1.1-2.5 1.5 1.5 0 0 1 1.1-2.5H17a5 5 0 0 0 5-5 9 9 0 0 0-10-8Z"/><path d="M7 11h.01M10 7h.01M15 7h.01M18 11h.01"/></svg></button>
-        <button class="sel-action sel-icon" type="button" aria-label="Змінити тривалість" title="Змінити тривалість" aria-haspopup="dialog" onclick="openBulkDuration()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
-        <button class="sel-action sel-icon sel-del-btn" type="button" aria-label="Видалити вибрані завдання" title="Видалити вибрані завдання" onclick="bulkDelete()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 6l1 15h10l1-15M9 3h6"/></svg></button>
-      </div>
-    </div>
     <div class="task-card" id="taskCard">
 
       <!-- Task list -->
       <div class="task-list-inner" id="taskListInner"></div>
-
-      <!-- Add task -->
-      <div class="add-task-row">
-        <button class="add-task-btn preset-shortcut" onclick="openPresets('pick')">З пресету</button>
-      </div>
     </div>
 
     <div class="build-sticky">
-      <button type="button" class="add-task-fab" aria-label="Додати завдання" title="Додати завдання" onclick="addTask()">
+      <button type="button" class="add-task-fab" id="addTaskButton" aria-label="Додати завдання" aria-haspopup="dialog" aria-keyshortcuts="Shift+Enter" title="Додати завдання. Довге натискання або Shift+Enter відкриває способи додавання">
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>
       </button>
       <button class="build-btn" onclick="buildTimeline()">Зібрати таймлайн →</button>
@@ -733,9 +793,28 @@ html,body{overflow:auto}
     </div>
   </div>
 
-  <p class="app-version">Версія 0.17.1</p>
+  <p class="app-version">Версія 0.18</p>
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
 </section>
+<dialog class="add-task-dialog" id="addTaskDialog" aria-labelledby="addTaskTitle">
+  <form method="dialog">
+    <header>
+      <h2 id="addTaskTitle">Додати завдання</h2>
+      <button type="submit" class="add-task-close" aria-label="Закрити">×</button>
+    </header>
+    <button type="button" class="add-task-choice" id="addFromPreset">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 10h6M9 15h6"/></svg>
+      <span>Створити з пресету</span>
+      <svg class="add-task-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+    </button>
+    <button type="button" class="add-task-choice" id="addWithColor">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="M18 12v8m-4-4h8"/></svg>
+      <span>Створити в обраному кольорі</span>
+      <svg class="add-task-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+    </button>
+  </form>
+</dialog>
+
 <!-- TIME PICKER SHEET -->
 <dialog class="plan-mode-dialog" id="planModeDialog" aria-labelledby="planModeTitle">
   <form id="planModeForm" method="dialog">
@@ -1275,20 +1354,20 @@ function updateStartModePreview(){
   planTimeButton.setAttribute('aria-label',description+'. Довге натискання змінює режим');
 }
 
-function setupPlanTimeButton(){
+function setupPressActions(button, onClick, onLongPress){
   let press=null, suppressClick=false;
   function cancelPress(event){
     if(event&&event.pointerId!==press?.id)return;
     clearTimeout(press?.timer);
     press=null;
   }
-  planTimeButton.addEventListener('pointerdown',event=>{
+  button.addEventListener('pointerdown',event=>{
     if(!event.isPrimary||event.button!==0)return;
     suppressClick=false;
     const timer=setTimeout(()=>{
       suppressClick=true;
-      planTimeButton.setPointerCapture(event.pointerId);
-      openPlanMode();
+      button.setPointerCapture(event.pointerId);
+      onLongPress();
     },650);
     press={id:event.pointerId,x:event.clientX,y:event.clientY,timer};
   });
@@ -1300,16 +1379,15 @@ function setupPlanTimeButton(){
   window.addEventListener('pointerup',cancelPress);
   window.addEventListener('pointercancel',cancelPress);
   window.addEventListener('blur',()=>cancelPress());
-  planTimeButton.addEventListener('contextmenu',event=>event.preventDefault());
-  planTimeButton.addEventListener('click',event=>{
+  button.addEventListener('contextmenu',event=>event.preventDefault());
+  button.addEventListener('click',event=>{
     if(event.detail&&suppressClick){suppressClick=false;return;}
-    if(planMode==='deadline')openTimePicker();
-    else openPlanMode();
+    onClick();
   });
-  planTimeButton.addEventListener('keydown',event=>{
+  button.addEventListener('keydown',event=>{
     if(event.key!=='Enter'||!event.shiftKey)return;
     event.preventDefault();
-    if(!event.repeat)openPlanMode();
+    if(!event.repeat)onLongPress();
   });
 }
 
@@ -1333,7 +1411,9 @@ function toggleSelect(id){
 }
 function updateSelBar(){
   const bar=document.getElementById('selBar');
-  bar.hidden=!selMode;
+  document.getElementById('planHeader').classList.toggle('selecting',selMode);
+  document.getElementById('planEvent').inert=selMode;
+  bar.inert=!selMode;
   document.getElementById('taskCard').classList.toggle('sel-mode',selMode);
   document.getElementById('taskListInner').classList.toggle('selecting',selMode);
   document.getElementById('selCount').textContent=`Вибрано ${selectedIds.size}`;
@@ -1571,19 +1651,19 @@ function setupTaskDrag(){
 }
 
 // ── COLOR SHEET ──────────────────────────────────────────────────
-let colorSheetMode=''; // 'bulk' | 'default' | taskId
+let colorSheetMode=''; // 'bulk' | 'default' | 'add' | taskId
 
 function openColorSheet(mode){
   colorSheetMode=mode;
-  document.getElementById('newColorPill').hidden=mode==='default';
-  const title=mode==='bulk'?'Колір для вибраних':mode==='default'?'Колір першого завдання':'Колір завдання';
+  document.getElementById('newColorPill').hidden=mode==='default'||mode==='add';
+  const title=mode==='add'?'Колір нового завдання':mode==='bulk'?'Колір для вибраних':mode==='default'?'Колір першого завдання':'Колір завдання';
   document.getElementById('sheetTitle').textContent=title;
   const grid=document.getElementById('colorGrid');
   grid.innerHTML='';
   COLORS.forEach(c=>{
     const opt=document.createElement('div');opt.className='color-option';
     const currentId=mode==='default'?defaultColorId:mode==='bulk'?null:tasks.find(t=>t.id===mode)?.colorId;
-    opt.innerHTML=`<div class="color-swatch${c.id===currentId?' sel':''}" style="background:${c.hex}" data-cid="${c.id}"></div><div class="color-name">${c.name}</div>`;
+    opt.innerHTML=`<button type="button" aria-label="${c.name}" class="color-swatch${c.id===currentId?' sel':''}" style="background:${c.hex}" data-cid="${c.id}"></button><div class="color-name">${c.name}</div>`;
     opt.querySelector('.color-swatch').addEventListener('click',()=>applyColor(c.id));
     grid.appendChild(opt);
   });
@@ -1599,6 +1679,11 @@ function applyColor(cid){
     const t=presetEditTasks.find(t=>t.id===tid);
     if(t){t.colorId=cid;renderPresetEditList();}
     closeColorSheet();return;
+  }
+  if(colorSheetMode==='add'){
+    closeColorSheet();
+    addTask(cid);
+    return;
   }
   if(colorSheetMode==='default'){
     defaultColorId=cid;
@@ -2006,9 +2091,11 @@ function makeTaskRow(t,i){
 }
 
 // ── ADD TASK ─────────────────────────────────────────────────────
-function addTask(){
+function addTask(colorId){
   if(selMode)return;
-  tasks.push(createBlankTask(tasks.at(-1)));
+  const task=createBlankTask(tasks.at(-1));
+  if(colorId)task.colorId=colorId;
+  tasks.push(task);
   save();renderTaskList();
   setTimeout(()=>{
     const rows=document.querySelectorAll('.task-row');
@@ -2853,7 +2940,25 @@ function importJSON(e){
   reader.readAsText(file);
 }
 setupTaskDrag();
-setupPlanTimeButton();
+setupPressActions(planTimeButton,()=>{
+  if(planMode==='deadline')openTimePicker();
+  else openPlanMode();
+},()=>openPlanMode());
+
+const addTaskButton=document.getElementById('addTaskButton');
+const addTaskDialog=document.getElementById('addTaskDialog');
+setupPressActions(addTaskButton,()=>addTask(),()=>{
+  if(!selMode&&!addTaskDialog.open)addTaskDialog.showModal();
+});
+document.getElementById('addFromPreset').addEventListener('click',()=>{
+  addTaskDialog.close();
+  openPresets('pick');
+});
+document.getElementById('addWithColor').addEventListener('click',()=>{
+  addTaskDialog.close();
+  openColorSheet('add');
+  document.querySelector('#colorGrid .color-swatch')?.focus();
+});
 load();applyTheme();applyNumbering();applyBareMinutesSetting();applyPlanMode();renderTaskList();
 updateDlTimeDisplay();
 closeDeadlineName();

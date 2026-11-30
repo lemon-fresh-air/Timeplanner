@@ -37,7 +37,6 @@ html,body{overflow:auto}
   .tl-block:hover .tl-actions{opacity:1;pointer-events:all}
   .tl-name-inp{max-width:min(24vw,360px)}
   .tl-tasks{gap:0}
-  .tl-task-row{font-size:17px}
 }
 @media (max-width:899px){
   .app{height:100dvh;padding:0 14px}
