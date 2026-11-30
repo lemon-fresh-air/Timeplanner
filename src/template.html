@@ -8,6 +8,9 @@
 </head>
 <body>
 <div class="app">
+
+
+
 {{PWA_SW_REGISTRATION}}
 
 <!-- SCROLL -->
@@ -19,13 +22,13 @@
     <div class="plan-header" id="planHeader">
       <div class="plan-event" id="planEvent">
         <div class="dl-card">
-          <div class="dl-left" id="deadlinePlan">
-            <div class="dl-eyebrow">До події</div>
+          <div class="dl-left">
+            <div class="dl-eyebrow" id="deadlinePlan">До події</div>
+            <div id="startPlan" hidden>
+              <div class="dl-eyebrow" id="startModeLabel">Почати о</div>
+              <div class="start-result" id="startModeFinish"></div>
+            </div>
             <button class="dl-name-toggle" id="dlNameToggle" type="button" aria-controls="dlNameForm" aria-expanded="false">＋ Додати назву</button>
-          </div>
-          <div class="dl-left" id="startPlan" hidden>
-            <div class="dl-eyebrow" id="startModeLabel">Почати о</div>
-            <div class="start-result" id="startModeFinish"></div>
           </div>
           <button class="dl-time-btn" id="dlTimeBtn" type="button" aria-haspopup="dialog" aria-keyshortcuts="Shift+Enter" title="Довге натискання або Shift+Enter відкриває режими планування">
             <span id="dlTimeDisplay">18:00</span>
@@ -80,12 +83,20 @@
     <div id="tlGroups"></div>
   </div>
 
+  <section class="panel" id="panel-events" aria-labelledby="eventLibraryTitle">
+    <h1 id="eventLibraryTitle">Збережені події</h1>
+    <ul class="event-list" id="eventList"></ul>
+    <p class="event-empty" id="eventEmpty">Збережіть план із вкладки «Завдання», щоб відкрити його знову.</p>
+    <button class="build-btn" id="saveCurrentEvent" type="button">＋ Зберегти поточний план</button>
+    <button class="build-btn event-update" id="updateCurrentEvent" type="button" hidden>Оновити подію</button>
+  </section>
 </div><!-- /scroll -->
 <nav class="tabs" aria-label="Навігація">
-  <button class="tab active" data-tab="plan" onclick="switchTab('plan',this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg><span>Завдання<span class="topbar-sub" id="totalLabel"></span></span></button>
+  <button class="tab active" data-tab="plan" aria-current="page" onclick="switchTab('plan',this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg><span>Завдання</span></button>
   <button class="tab" data-tab="tl" onclick="switchTab('tl',this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Таймлайн</span></button>
+  <button class="tab" data-tab="events" onclick="switchTab('events',this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7l2 2h9v11H3z"/></svg><span>Події</span></button>
   <div class="nav-settings">
-    <button class="menu-btn" id="menuBtn" type="button" aria-controls="settingsScreen" onclick="openSettings()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h4l.6 2.2 1.4.8 2.2-.6 2 3.5-1.6 1.6v1.6l1.6 1.6-2 3.5-2.2-.6-1.4.8L14 20h-4l-.6-2.1-1.4-.8-2.2.6-2-3.5 1.6-1.6V11L3.8 9.4l2-3.5L8 6.5l1.4-.8z"/><circle cx="12" cy="11.5" r="2.5"/></svg><span>Налаштування</span></button>
+    <button class="menu-btn" id="menuBtn" type="button" aria-controls="settingsScreen" aria-expanded="false" onclick="openSettings()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h4l.6 2.2 1.4.8 2.2-.6 2 3.5-1.6 1.6v1.6l1.6 1.6-2 3.5-2.2-.6-1.4.8L14 20h-4l-.6-2.1-1.4-.8-2.2.6-2-3.5 1.6-1.6V11L3.8 9.4l2-3.5L8 6.5l1.4-.8z"/><circle cx="12" cy="11.5" r="2.5"/></svg><span>Налаштування</span></button>
   </div>
 </nav>
 <section class="settings-screen" id="settingsScreen" aria-labelledby="settingsTitle" hidden>
@@ -139,7 +150,7 @@
     </div>
   </div>
 
-  <p class="app-version">Версія 0.19</p>
+  <p class="app-version">Версія 0.21</p>
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
 </section>
 <dialog class="add-task-dialog" id="addTaskDialog" aria-labelledby="addTaskTitle">
@@ -281,6 +292,23 @@
     <div class="delete-event-actions">
       <button value="cancel" autofocus>Залишити</button>
       <button class="delete-event-confirm" id="deleteEventConfirm" type="button">Видалити</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="delete-event-dialog event-library-dialog" id="eventLibraryDialog" aria-labelledby="eventLibraryDialogTitle" aria-describedby="eventLibraryDialogText">
+  <form method="dialog">
+    <h2 id="eventLibraryDialogTitle"></h2>
+    <p id="eventLibraryDialogText"></p>
+    <label class="event-name-field" id="eventNameField">
+      Назва події
+      <input class="dl-name-inp" id="eventLibraryName" required autocomplete="off">
+    </label>
+    <p class="event-library-error" id="eventLibraryError" role="alert" hidden></p>
+    <div class="delete-event-actions">
+      <button class="event-primary" value="save"></button>
+      <button value="discard" formnovalidate>Відкрити без збереження</button>
+      <button value="cancel" formnovalidate>Скасувати</button>
     </div>
   </form>
 </dialog>

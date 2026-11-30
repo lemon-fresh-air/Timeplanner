@@ -20,7 +20,7 @@ const desktop = mobile
   .replace('  <div class="panel" id="panel-tl">', '  <div class="panel" id="panel-tl">\n    <h2 class="panel-title">Таймлайн</h2>')
   .replaceAll('kmt6', 'kmt6_desktop')
   .replace(swBlock, '')
-  .replace('  if(tab===\'tl\'){', '  if(tab===\'tl\' || window.matchMedia(\'(min-width:900px)\').matches){')
+  .replace('  if(tab===\'tl\'){', '  if(tab===\'tl\' || tab!==\'events\' && window.matchMedia(\'(min-width:900px)\').matches){')
   .replace("document.getElementById('scrollArea').scrollTop=0;", "if(window.matchMedia('(min-width:900px)').matches){document.getElementById('panel-'+tab).scrollTop=0;}else{document.getElementById('scrollArea').scrollTop=0;}")
   .replaceAll("const scrollArea=document.getElementById('scrollArea');", "const scrollArea=document.getElementById(window.matchMedia('(min-width:900px)').matches?'panel-plan':'scrollArea');")
   .replace("// Block browser text selection everywhere except inputs", "if(window.matchMedia('(min-width:900px)').matches){\n  renderTimeline();\n  if(!tlTickInterval)tlTickInterval=setInterval(refreshTimeline,1000);\n}\n\n// Block browser text selection everywhere except inputs")

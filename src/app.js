@@ -16,6 +16,7 @@ const cName=id=>COLORS.find(c=>c.id===id)?.name||'';
 // ── STATE ────────────────────────────────────────────────────────
 // task: {id, name, mins, colorId}
 let tasks=[], presets=[], dlTime='18:00', dlName='', planMode='deadline', startAt=null;
+let events=[], activeEventId=null;
 let startClock='', startDelay=5, startTimestamp=null, deadlineTimestamp=null;
 let defaultColorId='c5'; // yellow
 let selMode=false, selectedIds=new Set();
@@ -27,13 +28,15 @@ function createBlankTask(previous){
 }
 
 // ── PERSIST ──────────────────────────────────────────────────────
-function save(){
-  localStorage.setItem('kmt6',JSON.stringify({tasks,presets,dlTime,dlName,planMode,startAt,startClock,startDelay,startTimestamp,deadlineTimestamp,defaultColorId,tlOrder,tlCollapsed,groupNames}));
+function save(overrides={}){
+  localStorage.setItem('kmt6',JSON.stringify({tasks,presets,dlTime,dlName,planMode,startAt,startClock,startDelay,startTimestamp,deadlineTimestamp,defaultColorId,tlOrder,tlCollapsed,groupNames,events,activeEventId,...overrides}));
 }
 function load(){
   try{
     const d=JSON.parse(localStorage.getItem('kmt6')||'{}');
     tasks=d.tasks||[];presets=d.presets||defPresets();
+    events=Array.isArray(d.events)?d.events:[];
+    activeEventId=events.some(event=>event.id===d.activeEventId)?d.activeEventId:null;
     dlTime=isClockTime(d.dlTime)?d.dlTime:'18:00';dlName=d.dlName||'';
     planMode=d.planMode==='clock'?'clock':['start','delay'].includes(d.planMode)?'delay':'deadline';
     startAt=Number.isInteger(d.startAt)?d.startAt:null;
@@ -178,16 +181,25 @@ function findDurationInName(name,allowBareMinutes){
 const settingsScreen=document.getElementById('settingsScreen');
 const appShell=settingsScreen.closest('.app');
 function openSettings(){
+  if(!settingsScreen.hidden)return;
+  const settingsButton=document.getElementById('menuBtn');
+  settingsButton.setAttribute('aria-expanded','true');
+  settingsButton.setAttribute('aria-current','page');
+  document.querySelector('.tab.active')?.removeAttribute('aria-current');
   settingsScreen.hidden=false;
   appShell.classList.add('show-settings');
   settingsScreen.scrollTop=0;
   document.getElementById('settingsTitle').focus({preventScroll:true});
 }
-function closeSettings(){
+function closeSettings(restoreFocus=true){
   if(settingsScreen.hidden)return;
   settingsScreen.hidden=true;
   appShell.classList.remove('show-settings');
-  document.getElementById('menuBtn').focus({preventScroll:true});
+  const settingsButton=document.getElementById('menuBtn');
+  settingsButton.setAttribute('aria-expanded','false');
+  settingsButton.removeAttribute('aria-current');
+  document.querySelector('.tab.active')?.setAttribute('aria-current','page');
+  if(restoreFocus)settingsButton.focus({preventScroll:true});
 }
 document.addEventListener('keydown',event=>{
   if(event.key!=='Escape'||settingsScreen.hidden||document.querySelector('.sheet-overlay.open, dialog[open]'))return;
@@ -207,10 +219,16 @@ timelineProgressSetting.addEventListener('change',()=>{
 });
 function switchTab(tab,el){
   if(tab!=='tl')timelineShift=null;
-  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  closeSettings(false);
+  document.querySelectorAll('.tab').forEach(button=>{
+    button.classList.remove('active');
+    button.removeAttribute('aria-current');
+  });
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   el.classList.add('active');
+  el.setAttribute('aria-current','page');
   document.getElementById('panel-'+tab).classList.add('active');
+  if(tab==='events')renderEventLibrary();
   if(tab==='tl'){
     renderTimeline();
     if(tlTickInterval)clearInterval(tlTickInterval);
@@ -258,12 +276,6 @@ function taskWord(n){
   if(n10===1)return'завдання';
   if(n10>=2&&n10<=4)return'завдання';
   return'завдань';
-}
-
-function updateTotalLabel(){
-  const m=tasks.reduce((s,t)=>s+t.mins,0);
-  document.getElementById('totalLabel').textContent=m?` · ${fmtM(m)}`:'';
-  updateStartModePreview();
 }
 
 const planTimeButton=document.getElementById('dlTimeBtn');
@@ -397,7 +409,6 @@ function plannedStart(now){
 }
 function applyPlanMode(){
   const starting=planMode!=='deadline';
-  if(starting)closeDeadlineName();
   document.getElementById('deadlinePlan').hidden=starting;
   document.getElementById('dlTimeDisplay').hidden=starting;
   document.getElementById('startPlan').hidden=!starting;
@@ -781,7 +792,7 @@ const MAX_HISTORY=5;
 function pushHistory(){
   actionHistory.push({
     tasks:JSON.parse(JSON.stringify(tasks)),
-    dlTime,dlName,planMode,startClock,startDelay,startAt,startTimestamp,deadlineTimestamp,
+    dlTime,dlName,planMode,startClock,startDelay,startAt,startTimestamp,deadlineTimestamp,activeEventId,
     tlOrder:[...tlOrder],tlCollapsed:{...tlCollapsed},groupNames:{...groupNames}
   });
   if(actionHistory.length>MAX_HISTORY) actionHistory.shift();
@@ -800,10 +811,10 @@ function updateUndoBtn(){
 }
 
 function restoreHistorySnapshot(snap){
-  ({tasks,dlTime,dlName,planMode,startClock,startDelay,startAt,startTimestamp,deadlineTimestamp,tlOrder,tlCollapsed,groupNames}=snap);
+  ({tasks,dlTime,dlName,planMode,startClock,startDelay,startAt,startTimestamp,deadlineTimestamp,activeEventId,tlOrder,tlCollapsed,groupNames}=snap);
   applyPlanMode();
   if(tlTickInterval)renderTimeline();
-  save(); renderTaskList(); updateTotalLabel();
+  save(); renderTaskList();
   updateDlTimeDisplay();
   closeDeadlineName();
   updateUndoBtn();
@@ -863,7 +874,7 @@ document.getElementById('deleteEventConfirm').addEventListener('click',()=>{
     const addedTasks=tasks.filter(task=>!restoredIds.has(task.id));
     restoreHistorySnapshot({...snapshot,tasks:[...snapshot.tasks,...addedTasks]});
     showToast('Подію відновлено');
-  },3000);
+  },3000,'plan');
   eventUndoSnapshot=snapshot;
   document.querySelector('#undoToast .undo-btn').focus({preventScroll:true});
 });
@@ -900,7 +911,7 @@ function deleteTasksWithUndo(ids){
     const historyIndex=actionHistory.indexOf(snapshot);
     if(historyIndex!==-1)actionHistory.splice(historyIndex,1);
     save();renderTaskList();updateUndoBtn();showToast('Відновлено');
-  },3000);
+  },3000,'plan');
 }
 
 function bulkDelete(){
@@ -918,7 +929,7 @@ function renderTaskList(){
     swipeRow.append(reveal,makeTaskRow(t,i));
     inner.append(swipeRow);
   });
-  updateTotalLabel();
+  updateStartModePreview();
   updateNewColorPill();
   selectedIds=new Set(tasks.filter(t=>selectedIds.has(t.id)).map(t=>t.id));
   selMode=selectedIds.size>0;
@@ -1055,7 +1066,7 @@ function makeTaskRow(t,i){
       const dv=dur.querySelector('.dur-val');
       if(dv) dv.value=mins;
       refreshDuration();
-      save();updateTotalLabel();syncNameSize();
+      save();updateStartModePreview();syncNameSize();
       removeDurHint();
     }
 
@@ -1168,7 +1179,7 @@ function makeTaskRow(t,i){
   durationButton.className='duration-button';
   const refreshDuration=()=>{durationButton.textContent=fmtM(t.mins);};
   refreshDuration();
-  const dur=makeDurWrap(t,'mins',()=>{refreshDuration();save();updateTotalLabel();});
+  const dur=makeDurWrap(t,'mins',()=>{refreshDuration();save();updateStartModePreview();});
   const durationInput=dur.querySelector('input');
   durationInput.addEventListener('keydown',event=>{
     if(event.key==='Enter')durationButton.focus();
@@ -1378,10 +1389,10 @@ function buildTimeline(){
     startAt=localMinutes(startTimestamp);
   }else{
     deadlineTimestamp=clockDate(t2m(dlTime),now,true).getTime();
-    if(!deadlineNameForm.hidden){
-      dlName=deadlineNameInput.value.trim();
-      closeDeadlineName();
-    }
+  }
+  if(!deadlineNameForm.hidden){
+    dlName=deadlineNameInput.value.trim();
+    closeDeadlineName();
   }
   const seen=[];tasks.forEach(t=>{if(!seen.includes(t.colorId))seen.push(t.colorId)});
   tlOrder=seen;tlCollapsed={};tlSelected=null;save();
@@ -1758,10 +1769,11 @@ function setupTimelineShift(cap,start,anchor){
 // ── UTILS ────────────────────────────────────────────────────────
 function escH(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
-let undoToastTimer, undoToastAction;
-function showUndoToast(msg,action,duration){
+let undoToastTimer, undoToastAction, undoToastScope;
+function showUndoToast(msg,action,duration,scope){
   hideUndoToast();
   undoToastAction=action;
+  undoToastScope=scope;
   const toast=document.getElementById('undoToast');
   toast.inert=false;
   toast.style.setProperty('--undo-duration',`${duration}ms`);
@@ -1779,6 +1791,7 @@ function hideUndoToast(){
   eventUndoSnapshot=null;
   clearTimeout(undoToastTimer);
   undoToastAction=null;
+  undoToastScope=null;
   const toast=document.getElementById('undoToast');
   toast.inert=true;
   toast.classList.remove('show');
@@ -1965,16 +1978,236 @@ function deletePresetWithUndo(p){
     save();renderPresetList();showToast('Пресет відновлено');
   },3200);
 }
+// ── SAVED EVENTS ────────────────────────────────────────────────
+const eventList=document.getElementById('eventList');
+const saveEventButton=document.getElementById('saveCurrentEvent');
+const updateEventButton=document.getElementById('updateCurrentEvent');
+const eventLibraryDialog=document.getElementById('eventLibraryDialog');
+const eventNameField=document.getElementById('eventNameField');
+const eventNameInput=document.getElementById('eventLibraryName');
+const eventLibraryError=document.getElementById('eventLibraryError');
+const eventDialogSave=eventLibraryDialog.querySelector('[value="save"]');
+const eventDialogDiscard=eventLibraryDialog.querySelector('[value="discard"]');
+let pendingEvent=null, eventToUpdate=null;
+
+function currentPlan(){
+  const name=(deadlineNameForm.hidden?dlName:deadlineNameInput.value).trim();
+  return {name,planMode,dlTime,startClock,startDelay,tasks:tasks.map(({name,mins,colorId})=>({name,mins,colorId}))};
+}
+
+function eventMatchesPlan(event,plan){
+  return JSON.stringify(currentPlanFields(event))===JSON.stringify(currentPlanFields(plan));
+}
+
+function currentPlanFields({name,planMode,dlTime,startClock,startDelay,tasks}){
+  return [name,planMode,dlTime,startClock,startDelay,tasks.map(task=>[task.name,task.mins,task.colorId])];
+}
+
+function activeSavedEvent(){
+  return events.find(event=>event.id===activeEventId);
+}
+
+function renderEventLibrary(){
+  eventList.replaceChildren();
+  document.getElementById('eventEmpty').hidden=events.length>0;
+  const activeEvent=activeSavedEvent();
+  updateEventButton.hidden=!activeEvent||eventMatchesPlan(activeEvent,currentPlan());
+  for(const event of events){
+    const row=document.createElement('li');
+    row.className='event-row';
+    row.innerHTML='<button class="event-open" type="button"><span><span class="event-title"></span><span class="event-detail"></span></span><span class="event-chevron" aria-hidden="true">›</span></button><details class="event-menu" name="event-actions"><summary>⋯</summary><button class="settings-row danger" type="button">Видалити</button></details>';
+    row.querySelector('.event-title').textContent=event.name;
+    const time=event.planMode==='deadline'?`До ${event.dlTime}`:
+      event.planMode==='clock'?`Початок о ${event.startClock}`:`Початок через ${event.startDelay} хв`;
+    const count=event.tasks.length;
+    const total=event.tasks.reduce((sum,task)=>sum+task.mins,0);
+    row.querySelector('.event-detail').textContent=`${time} · ${count} ${taskWord(count)} · ${total} хв`;
+    row.querySelector('.event-open').addEventListener('click',()=>requestEventOpen(event));
+    row.querySelector('summary').setAttribute('aria-label',`Дії для події «${event.name}»`);
+    row.querySelector('.event-menu button').addEventListener('click',()=>deleteSavedEvent(event));
+    eventList.append(row);
+  }
+}
+
+document.addEventListener('click',event=>{
+  const menu=eventList.querySelector('.event-menu[open]');
+  if(menu&&!menu.contains(event.target))menu.open=false;
+});
+eventList.addEventListener('keydown',event=>{
+  const menu=event.target.closest('.event-menu[open]');
+  if(event.key==='Escape'&&menu){
+    menu.open=false;
+    menu.querySelector('summary').focus();
+  }
+});
+
+function showEventDialog(target,update){
+  pendingEvent=target;
+  eventToUpdate=update;
+  const plan=currentPlan();
+  document.getElementById('eventLibraryDialogTitle').textContent=target?'Незбережені зміни':'Назва події';
+  const description=document.getElementById('eventLibraryDialogText');
+  description.hidden=!target;
+  description.textContent=target?`Зберегти поточний план перед відкриттям «${target.name}»?`:'';
+  eventNameField.hidden=Boolean(plan.name);
+  eventNameInput.disabled=Boolean(plan.name);
+  eventNameInput.value='';
+  eventNameInput.setCustomValidity('');
+  eventLibraryError.hidden=true;
+  eventDialogSave.textContent=target?'Зберегти й відкрити':update?'Оновити подію':'Зберегти план';
+  eventDialogDiscard.hidden=!target;
+  eventLibraryDialog.showModal();
+  (eventNameField.hidden?eventLibraryDialog.querySelector('[value="cancel"]'):eventNameInput).focus();
+}
+
+eventNameInput.addEventListener('input',()=>eventNameInput.setCustomValidity(''));
+eventLibraryDialog.querySelector('form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const action=event.submitter?.value??'save';
+  if(action==='cancel'){
+    eventLibraryDialog.close();
+    return;
+  }
+  if(action==='save'){
+    const plan=currentPlan();
+    if(!plan.name)plan.name=eventNameInput.value.trim();
+    if(!plan.name){
+      eventNameInput.setCustomValidity('Введіть назву події');
+      eventNameInput.reportValidity();
+      return;
+    }
+    if(!storeEventPlan(plan,eventToUpdate)){
+      eventLibraryError.textContent='Не вдалося зберегти план. Спробуйте ще раз.';
+      eventLibraryError.hidden=false;
+      return;
+    }
+  }
+  const target=pendingEvent;
+  eventLibraryDialog.close();
+  if(target)openSavedEvent(events.find(record=>record.id===target.id));
+  else{
+    renderEventLibrary();
+    saveEventButton.focus();
+  }
+});
+
+function storeEventPlan(plan,previous){
+  let id=previous?.id??uid();
+  while(!previous&&events.some(event=>event.id===id))id=uid();
+  const record={id,...plan};
+  const next=previous?events.map(event=>event.id===record.id?record:event):[...events,record];
+  try{
+    save({events:next,activeEventId:record.id,dlName:record.name});
+  }catch{
+    return false;
+  }
+  events=next;
+  activeEventId=record.id;
+  dlName=record.name;
+  closeDeadlineName();
+  showToast(previous?'Подію оновлено':'План збережено');
+  return true;
+}
+
+function saveCurrentPlan(previous=null){
+  const plan=currentPlan();
+  if(!plan.name){
+    showEventDialog(null,previous);
+    return;
+  }
+  if(!storeEventPlan(plan,previous)){
+    showToast('Не вдалося зберегти план');
+    return;
+  }
+  renderEventLibrary();
+  saveEventButton.focus();
+}
+
+saveEventButton.addEventListener('click',()=>saveCurrentPlan());
+updateEventButton.addEventListener('click',()=>saveCurrentPlan(activeSavedEvent()));
+
+function requestEventOpen(event){
+  const plan=currentPlan();
+  const active=activeSavedEvent();
+  const hasContent=Boolean(plan.name)||plan.tasks.length>0;
+  const hasSchedule=plan.planMode!=='deadline'||plan.dlTime!=='18:00';
+  if((hasContent||hasSchedule)&&(!active||!eventMatchesPlan(active,plan))){
+    showEventDialog(event,active);
+    return;
+  }
+  openSavedEvent(event);
+}
+
+function goToPlan(){
+  const tab=document.querySelector('[data-tab="plan"]');
+  switchTab('plan',tab);
+  tab.focus({preventScroll:true});
+}
+
+function openSavedEvent(event){
+  const {id,name,planMode:mode,dlTime:time,startClock:clock,startDelay:delay}=event;
+  const nextTasks=event.tasks.map(task=>({...task,id:uid()}));
+  try{
+    save({activeEventId:id,dlName:name,planMode:mode,dlTime:time,startClock:clock,startDelay:delay,
+      tasks:nextTasks,startAt:null,startTimestamp:null,deadlineTimestamp:null,tlOrder:[],tlCollapsed:{},groupNames:{}});
+  }catch{
+    showToast('Не вдалося відкрити подію');
+    return;
+  }
+  activeEventId=id;
+  dlName=name;planMode=mode;dlTime=time;startClock=clock;startDelay=delay;
+  tasks=nextTasks;
+  resetTimelineState();
+  actionHistory=[];
+  updateUndoBtn();
+  // A task deletion belongs to the previous working plan.
+  if(undoToastAction&&undoToastScope==='plan')hideUndoToast();
+  exitSelMode();
+  renderTaskList();
+  applyPlanMode();
+  updateDlTimeDisplay();
+  closeDeadlineName();
+  renderEmptyTimeline();
+  goToPlan();
+}
+
+function deleteSavedEvent(event){
+  const index=events.indexOf(event);
+  const next=events.filter(item=>item.id!==event.id);
+  try{
+    save({events:next});
+  }catch{
+    showToast('Не вдалося видалити подію');
+    return;
+  }
+  events=next;
+  renderEventLibrary();
+  showUndoToast('Подію видалено',()=>{
+    const restored=[...events];
+    restored.splice(index,0,event);
+    try{
+      save({events:restored});
+    }catch{
+      showToast('Не вдалося відновити подію');
+      return;
+    }
+    events=restored;
+    if(document.getElementById('panel-events').classList.contains('active'))renderEventLibrary();
+    showToast('Подію відновлено');
+  },5000);
+  document.querySelector('#undoToast .undo-btn').focus({preventScroll:true});
+}
+
 function exportJSON(){
   const data={
     format:'timeplanner-backup',
     appId:'timeplanner',
-    formatVersion:2,
+    formatVersion:3,
     exportedAt:new Date().toISOString(),
     data:{
       event:{name:dlName,time:dlTime},
       schedule:{planMode,startClock,startDelay,startTimestamp,deadlineTimestamp,tlOrder},
-      tasks,presets,
+      tasks,presets,events,
     },
   };
   const json=JSON.stringify(data,null,2);
@@ -1994,6 +2227,21 @@ function triggerImport(){
   document.getElementById('importFileInput').click();
 }
 
+function validSavedEvents(list){
+  if(!Array.isArray(list))return false;
+  const ids=new Set();
+  return list.every(event=>{
+    if(typeof event?.id!=='string'||!event.id||ids.has(event.id))return false;
+    ids.add(event.id);
+    return typeof event.name==='string'&&Boolean(event.name.trim())&&
+      ['deadline','clock','delay'].includes(event.planMode)&&isClockTime(event.dlTime)&&
+      (isClockTime(event.startClock)||event.startClock===''&&event.planMode!=='clock')&&
+      Number.isInteger(event.startDelay)&&event.startDelay>=0&&event.startDelay<=1439&&
+      Array.isArray(event.tasks)&&event.tasks.every(task=>
+        typeof task?.name==='string'&&Number.isInteger(task.mins)&&task.mins>0&&typeof task.colorId==='string');
+  });
+}
+
 function importJSON(e){
   const file=e.target.files[0];
   if(!file) return;
@@ -2001,12 +2249,13 @@ function importJSON(e){
   reader.onload=ev=>{
     try{
       const backup=JSON.parse(ev.target.result);
-      const modern=backup?.format==='timeplanner-backup'&&backup.appId==='timeplanner'&&backup.formatVersion===2;
+      const modern=backup?.format==='timeplanner-backup'&&backup.appId==='timeplanner'&&[2,3].includes(backup.formatVersion);
       const legacy=backup?.version===1&&backup.format===undefined;
       const data=modern?backup.data:legacy?backup:null;
       const schedule=modern?data?.schedule:null;
+      const importedEvents=modern&&backup.formatVersion===3?data?.events:[];
       const taskList=list=>Array.isArray(list)&&list.every(task=>task&&typeof task==='object');
-      if(!taskList(data?.tasks)||data.presets!=null&&(!Array.isArray(data.presets)||
+      if(!validSavedEvents(importedEvents)||!taskList(data?.tasks)||data.presets!=null&&(!Array.isArray(data.presets)||
         !data.presets.every(preset=>typeof preset?.name==='string'&&taskList(preset.tasks??[])))||
         modern&&(!['deadline','clock','delay'].includes(schedule?.planMode)||!isClockTime(data.event?.time)||
         schedule.planMode==='clock'&&!isClockTime(schedule.startClock)||
@@ -2016,33 +2265,58 @@ function importJSON(e){
           (!Number.isFinite(value)||!Number.isFinite(new Date(value).getTime()))))){
         showToast('Невірний формат файлу');return;
       }
+      const next={
+        activeEventId:null,
+        dlName:typeof data.event?.name==='string'?data.event.name:'',
+        dlTime:isClockTime(data.event?.time)?data.event.time:'18:00',
+        planMode:schedule?.planMode??'deadline',
+        startClock:isClockTime(schedule?.startClock)?schedule.startClock:'',
+        startDelay:schedule?.startDelay??5,
+        startTimestamp:schedule?.startTimestamp??null,
+        deadlineTimestamp:schedule?.deadlineTimestamp??null,
+        tlOrder:schedule?.tlOrder??[],
+        tlCollapsed:{},
+        groupNames:{},
+        tasks:data.tasks.map(task=>({
+          id:uid(),
+          name:typeof task.name==='string'?task.name:'',
+          mins:Number.isInteger(task.mins)&&task.mins>0?task.mins:15,
+          colorId:typeof task.colorId==='string'?task.colorId:'c5',
+        })),
+        presets:[...presets],
+        events:[...events],
+      };
+      next.startAt=next.startTimestamp===null?null:localMinutes(next.startTimestamp);
+      for(const preset of data.presets??[]){
+        if(!next.presets.some(item=>item.name===preset.name)){
+          next.presets.push({id:uid(),name:preset.name,tasks:(preset.tasks||[]).map(task=>({
+            id:uid(),name:task.name||'',mins:task.mins||15,colorId:task.colorId||'c5',
+          }))});
+        }
+      }
+      for(const event of importedEvents){
+        let id=event.id;
+        let existing=next.events.find(item=>item.id===id);
+        for(let suffix=2;existing&&!eventMatchesPlan(existing,event);suffix++){
+          id=event.id+'-'+suffix;
+          if(importedEvents.some(item=>item.id===id))continue;
+          existing=next.events.find(item=>item.id===id);
+        }
+        if(!existing)next.events.push({...event,id});
+      }
+      if((tasks.length||currentPlan().name)&&
+        !confirm('Імпорт замінить поточний план. Щоб зробити резервну копію, скасуйте імпорт і виберіть «Експорт JSON». Продовжити?'))return;
+      save(next);
       pushHistory();
+      hideUndoToast();
       timelineShift=null;
       resetTimelineState();
-      dlName=typeof data.event?.name==='string'?data.event.name:'';
-      dlTime=isClockTime(data.event?.time)?data.event.time:'18:00';
-      planMode=schedule?.planMode??'deadline';
-      startClock=isClockTime(schedule?.startClock)?schedule.startClock:'';
-      startDelay=schedule?.startDelay??5;
-      startTimestamp=schedule?.startTimestamp??null;
-      startAt=startTimestamp===null?null:localMinutes(startTimestamp);
-      deadlineTimestamp=schedule?.deadlineTimestamp??null;
-      tlOrder=schedule?.tlOrder??[];
-      tasks=data.tasks.map(t=>({
-        id:uid(),
-        name:typeof t.name==='string'?t.name:'',
-        mins:Number.isInteger(t.mins)&&t.mins>0?t.mins:15,
-        colorId:typeof t.colorId==='string'?t.colorId:'c5',
-      }));
-      if(data.presets&&Array.isArray(data.presets)){
-        // merge: add presets that don't exist by name
-        data.presets.forEach(p=>{
-          if(!presets.find(x=>x.name===p.name)){
-            presets.push({id:uid(),name:p.name,tasks:(p.tasks||[]).map(t=>({id:uid(),name:t.name||'',mins:t.mins||15,colorId:t.colorId||'c5'}))});
-          }
-        });
-      }
-      save();renderTaskList();applyPlanMode();updateDlTimeDisplay();
+      ({activeEventId,dlName,dlTime,planMode,startClock,startDelay,startTimestamp,deadlineTimestamp,
+        startAt,tlOrder,tasks,presets,events}=next);
+      renderTaskList();
+      applyPlanMode();
+      updateDlTimeDisplay();
+      renderEventLibrary();
       if(tlTickInterval)renderTimeline();
       closeDeadlineName();
       updateUndoBtn();
@@ -2053,6 +2327,146 @@ function importJSON(e){
   };
   reader.readAsText(file);
 }
+// ── MOBILE BACK ──────────────────────────────────────────────────
+function setupMobileBack(){
+  const mobile=matchMedia('(max-width: 899px), (pointer: coarse)');
+  const session=uid();
+  const entries=[];
+  let index=0, guard=false, rewinding=false;
+
+  function layers(){
+    const items=[];
+    const add=(id,close)=>items.push({id,close});
+    const tab=document.querySelector('.tab.active').dataset.tab;
+    if(tab==='plan'&&settingsScreen.hidden){
+      if(!deadlineNameForm.hidden)add('name',closeDeadlineName);
+      if(selMode)add('selection',exitSelMode);
+    }
+    if(timelineShift)add('shift',()=>document.querySelector('.tl-shift-cancel')?.click());
+    const menuScope=!settingsScreen.hidden?'#settingsScreen':tab==='events'?'#eventList':null;
+    for(const menu of menuScope?document.querySelectorAll(menuScope+' details[open]'):[]){
+      add(menu,()=>{menu.open=false;menu.querySelector('summary').focus({preventScroll:true});});
+    }
+    for(const [id,close] of [
+      ['timePickerSheet',closeTimePicker],['presetsSheet',closePresetsSheet],
+      ['presetEditSheet',closePresetEdit],['colorSheet',closeColorSheet],
+    ]){
+      if(document.getElementById(id).classList.contains('open'))add(id,close);
+    }
+    for(const dialog of document.querySelectorAll('dialog[open]'))add(dialog.id,()=>dialog.close('cancel'));
+    return items;
+  }
+
+  function current(){
+    const tab=document.querySelector('.tab.active').dataset.tab;
+    return {tab,settings:!settingsScreen.hidden,layers:layers().map(layer=>layer.id)};
+  }
+
+  function sameScreen(a,b){
+    return a.tab===b.tab&&a.settings===b.settings;
+  }
+
+  function sameView(a,b){
+    return sameScreen(a,b)&&a.layers.length===b.layers.length&&a.layers.every((id,i)=>id===b.layers[i]);
+  }
+
+  function state(position){
+    return {timeplannerBack:session,position};
+  }
+
+  function addEntry(view){
+    entries.splice(index+1,entries.length,view);
+    history.pushState(state(++index),'');
+  }
+
+  function start(activated=false){
+    if(!mobile.matches||guard)return;
+    // Reserve a same-document step beneath the app's first screen.
+    const alreadyGuarded=Boolean(history.state?.timeplannerBack);
+    if(!activated&&!alreadyGuarded)return;
+    const view=current();
+    entries[1]=entries[1]??view;
+    index=1;
+    guard=true;
+    if(alreadyGuarded)history.replaceState(state(1),'');
+    else{
+      history.replaceState(state(0),'');
+      history.pushState(state(1),'');
+    }
+    record();
+  }
+
+  function record(){
+    if(!guard||!mobile.matches||rewinding)return;
+    const view=current();
+    const previous=entries[index];
+    if(sameView(view,previous))return;
+
+    const fromAddOptions=sameScreen(view,previous)&&previous.layers.at(-1)==='addTaskDialog'&&
+      ['presetsSheet','colorSheet'].includes(view.layers.at(-1));
+    let ancestor=index;
+    if(!fromAddOptions){
+      // Consume layers already closed by an in-app button before recording a new destination.
+      while(ancestor>1){
+        const entry=entries[ancestor];
+        if(!entry.layers.length||sameScreen(entry,view)&&entry.layers.every((id,i)=>id===view.layers[i]))break;
+        ancestor--;
+      }
+    }
+    if(previous.settings&&!view.settings&&ancestor>1&&sameView(entries[ancestor-1],view))ancestor--;
+    if(ancestor<index){
+      rewinding=true;
+      history.go(ancestor-index);
+    }else addEntry(view);
+  }
+
+  function restore(view){
+    for(const layer of layers().reverse()){
+      if(!view.layers.includes(layer.id))layer.close();
+    }
+    if(!sameScreen(current(),view)){
+      switchTab(view.tab,document.querySelector(`[data-tab="${view.tab}"]`));
+      if(view.settings)openSettings();
+    }
+    if(view.layers.includes('addTaskDialog')&&!addTaskDialog.open)addTaskDialog.showModal();
+  }
+
+  const observer=new MutationObserver(record);
+  for(const element of [settingsScreen,deadlineNameForm,
+    document.querySelector('.tabs'),eventList,document.getElementById('tlGroups'),document.getElementById('selBar'),
+    ...document.querySelectorAll('.sheet-overlay, dialog')]){
+    observer.observe(element,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','open','inert']});
+  }
+
+  entries[1]=current();
+  // Wait for a real interaction so browsers count the first history entry as user initiated.
+  for(const type of ['pointerup','keydown','click']){
+    document.addEventListener(type,event=>{if(event.isTrusted)start(true);},{capture:true});
+  }
+  start();
+
+  window.addEventListener('popstate',event=>{
+    if(!guard||!mobile.matches)return;
+    const position=event.state?.timeplannerBack===session?event.state.position:0;
+    if(!position){
+      index=1;
+      restore(entries[1]);
+      history.pushState(state(1),'');
+      return;
+    }
+    index=position;
+    if(rewinding){
+      rewinding=false;
+      const view=current();
+      if(!sameView(view,entries[index]))addEntry(view);
+      return;
+    }
+    restore(entries[index]);
+    // Forward to an old confirmation restores its screen without reviving the action.
+    entries[index]=current();
+  });
+}
+
 setupTaskDrag();
 setupPressActions(planTimeButton,()=>{
   if(planMode==='deadline')openTimePicker();
@@ -2080,6 +2494,8 @@ setInterval(updateStartModePreview,10000);
 if(tasks.length&&tlOrder.length){
   switchTab('tl',document.querySelector('[data-tab="tl"]'));
 }
+
+setupMobileBack();
 
 // Block browser text selection everywhere except inputs
 document.addEventListener('selectstart', e=>{

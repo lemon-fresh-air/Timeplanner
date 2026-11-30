@@ -46,7 +46,7 @@ html,body{overflow:auto}
 }
 
 @media (min-width:900px){
-  .tabs{grid-template-columns:1fr;justify-items:end}
-  .nav-settings{width:120px}
-  .tabs .tab{display:none}
+  .scroll-area:has(#panel-events.active){grid-template-columns:minmax(0,1fr)}
+  .scroll-area:has(#panel-events.active) > :not(#panel-events),
+  #panel-events:not(.active){display:none}
 }
