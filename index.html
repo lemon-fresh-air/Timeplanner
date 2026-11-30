@@ -17,7 +17,7 @@
   --r:18px; --r-sm:12px; --r-xs:8px;
   --font:'Inter',system-ui,sans-serif;
   --tap:48px; --task-row-height:60px;
-  --button-accent:#2D9E6B; --on-button-accent:#000;
+  --button-accent:#2D9E6B; --on-button-accent:#fff;
 }
 [data-dark]{
   color-scheme:dark;
@@ -99,27 +99,42 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .dl-name-form button{padding:0 12px;border:0;border-radius:var(--r-xs);background:var(--button-accent);color:var(--on-button-accent);font:700 14px var(--font);cursor:pointer}
 .dl-time-btn{min-width:76px;min-height:44px;padding:0 12px;border:none;border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:750 21px var(--font);font-variant-numeric:tabular-nums;cursor:pointer;flex-shrink:0;touch-action:manipulation;-webkit-touch-callout:none}
 .dl-time-btn:active{background:var(--border)}
-.plan-mode-dialog{position:fixed;inset:var(--plan-top,0px) 0 var(--plan-bottom,0px);margin:auto;width:min(calc(100% - 24px),390px);max-height:calc(var(--plan-height,100dvh) - 12px);padding:12px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text);overflow:auto;overscroll-behavior:contain}
-.plan-mode-dialog.keyboard-open{margin-bottom:0;border-radius:var(--r) var(--r) 0 0;max-height:var(--plan-height,100dvh)}
+.plan-mode-dialog{
+  --plan-error:light-dark(#a82e29,#ff9e97);
+  position:fixed;inset:auto 0 var(--plan-bottom,0px);margin:0 auto;
+  width:min(100%,480px);max-height:var(--plan-height,100dvh);
+  padding:14px 16px max(16px,env(safe-area-inset-bottom));
+  border:1px solid var(--border);border-radius:var(--r) var(--r) 0 0;
+  background:var(--surface);color:var(--text);box-shadow:var(--shadow);
+  overflow:auto;overscroll-behavior:contain;
+}
+.plan-mode-dialog.keyboard-open{padding-bottom:12px}
 .plan-mode-dialog::backdrop{background:var(--overlay)}
-.plan-mode-dialog form{display:grid;gap:8px}
+.plan-mode-dialog form{display:grid;gap:10px}
+.plan-mode-dialog .sheet-handle{margin-bottom:0}
 .plan-mode-dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.plan-mode-dialog h2{font-size:17px}
-.plan-mode-dialog button,.plan-mode-dialog input:not([type=radio]){min-height:44px;padding:0 10px;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:650 14px var(--font)}
+.plan-mode-dialog h2{font-size:18px}
+.plan-mode-dialog button,.plan-time-field input,.plan-mode-choices span{
+  min-height:44px;border:1px solid var(--border);border-radius:var(--r-xs);
+  background:var(--surface2);color:var(--text);font:650 14px var(--font)
+}
 .plan-mode-dialog button{cursor:pointer}
 .plan-mode-dialog header button{width:44px;border:0;background:transparent;font-size:23px}
-.plan-mode-row{display:flex;align-items:center;gap:4px;padding:0 6px;border:1px solid var(--border);border-radius:var(--r-sm)}
-.plan-mode-row:has(input:checked){border-color:var(--button-accent);background:color-mix(in srgb,var(--button-accent) 12%,var(--surface))}
-.plan-mode-row label{display:flex;align-items:center;gap:7px;flex:1;min-height:44px;padding:4px;cursor:pointer;font-size:14px;font-weight:650}
-.plan-mode-row input[type=radio]{accent-color:var(--button-accent)}
-.plan-mode-row input[type=time]{min-width:0;width:106px;font-size:16px}
-.plan-delay-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:4px}
-.plan-delay-options button{padding:0 3px}
-.plan-delay-options button[aria-pressed=true]{border-color:var(--button-accent)}
-.plan-custom-delay{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.plan-custom-delay input{width:100px;font-size:16px!important}
-.plan-mode-dialog [hidden]{display:none}
+.plan-time-field{display:grid;gap:6px;font-size:13px;color:var(--text2)}
+.plan-time-field input{width:100%;min-width:0;padding:0 12px;font-size:23px;font-variant-numeric:tabular-nums}
+.plan-time-field input[aria-invalid=true]{border-color:var(--plan-error)}
+.plan-delay-controls{display:grid;grid-template-columns:minmax(0,1fr) 54px 54px;gap:6px}
+.plan-time-feedback{min-height:1.4em;font-size:13px;color:var(--text2)}
+.plan-time-feedback.invalid{color:var(--plan-error)}
+.plan-mode-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;border:0;min-width:0}
+.plan-mode-choices label{position:relative;cursor:pointer}
+.plan-mode-choices input{position:absolute;width:1px;height:1px;opacity:0}
+.plan-mode-choices span{height:100%;display:grid;place-items:center;text-align:center;padding:4px;font-size:13px}
+.plan-mode-choices input:checked + span{border-color:var(--button-accent);background:color-mix(in srgb,var(--button-accent) 15%,var(--surface))}
+.plan-mode-dialog :is(button,input):focus-visible,.plan-mode-choices input:focus-visible + span{outline:2px solid var(--button-accent);outline-offset:2px}
 .plan-mode-dialog .plan-mode-confirm{background:var(--button-accent);color:var(--on-button-accent);border-color:transparent}
+.plan-mode-dialog button:disabled{opacity:.48;cursor:default}
+.plan-mode-dialog [hidden]{display:none}
 .start-result{font-size:12px;color:var(--text2);margin-top:2px}
 
 /* TIME PICKER */
@@ -461,9 +476,29 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-empty{margin:20px 0 40px;padding:22px 18px;border-radius:var(--r-sm);background:var(--surface);box-shadow:var(--shadow);text-align:center;color:var(--text2);font-size:14px;font-weight:600;opacity:0;transform:translateY(8px) scale(.98);transition:opacity .24s ease,transform .24s ease}
 .tl-empty.show{opacity:1;transform:none}
 
-.tl-cap{position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:start;gap:14px;margin:0 0 40px;padding:12px 8px 2px 40px;color:var(--text)}
+.tl-cap{position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr) 44px;align-items:start;gap:14px;margin:0 0 40px;padding:12px 8px 2px 40px;color:var(--text)}
 .tl-cap::before{content:"";position:absolute;inset:0 auto auto 11px;width:2px;height:28px;background:var(--text2)}
 .tl-cap::after{content:"";position:absolute;inset:21px auto auto 5px;width:14px;height:14px;border:2px solid var(--text);border-radius:50%;background:var(--bg)}
+.tl-event-delete{
+  display:grid;place-items:center;width:44px;height:44px;
+  border:1px solid var(--border);border-radius:var(--r-xs);
+  background:var(--surface);color:var(--text2);cursor:pointer;
+}
+.tl-event-delete:hover,.tl-event-delete:focus-visible{color:var(--text);background:var(--surface2)}
+.tl-event-delete:focus-visible,.delete-event-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tl-event-delete svg{width:22px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.delete-event-dialog{
+  position:fixed;inset:0;margin:auto;width:min(390px,calc(100% - 24px));
+  max-height:calc(100dvh - 24px);padding:16px;overflow:auto;
+  border:1px solid var(--border);border-radius:var(--r);
+  background:var(--surface);color:var(--text);box-shadow:var(--shadow);
+}
+.delete-event-dialog::backdrop{background:var(--overlay)}
+.delete-event-dialog h2{font-size:18px}
+.delete-event-dialog p{margin:8px 0 16px;font-size:14px;color:var(--text2)}
+.delete-event-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.delete-event-actions button{min-height:44px;border:0;border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:650 14px var(--font);cursor:pointer}
+.delete-event-actions .delete-event-confirm{background:#ad3335;color:#fff}
 .tl-cap-lbl{margin-top:2px;color:var(--text2)}
 .tl-cap-name{padding-top:5px;overflow-wrap:anywhere}
 .tl-cap-time{min-height:44px;padding:0 6px;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--surface);color:var(--text);font-family:var(--font);line-height:32px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none}
@@ -568,10 +603,10 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 #taskCard.sel-mode ~ .build-sticky .add-task-fab{visibility:hidden}
 
 .add-task-dialog{
-  position:fixed;inset:auto 0 0;margin:0 auto;
+  position:fixed;inset:0;margin:auto;
   width:min(480px,calc(100% - 24px));max-height:calc(100dvh - 24px);
-  padding:16px 16px max(16px,env(safe-area-inset-bottom));overflow:auto;
-  border:1px solid var(--border);border-radius:var(--r) var(--r) 0 0;
+  padding:16px;overflow:auto;
+  border:1px solid var(--border);border-radius:var(--r);
   background:var(--surface);color:var(--text);box-shadow:var(--shadow);
 }
 .add-task-dialog[open]{animation:add-task-open .2s ease-out}
@@ -771,7 +806,7 @@ if ('serviceWorker' in navigator) {
     </div>
   </div>
 
-  <p class="app-version">Версія 0.18</p>
+  <p class="app-version">Версія 0.19</p>
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
 </section>
 <dialog class="add-task-dialog" id="addTaskDialog" aria-labelledby="addTaskTitle">
@@ -796,25 +831,30 @@ if ('serviceWorker' in navigator) {
 <!-- TIME PICKER SHEET -->
 <dialog class="plan-mode-dialog" id="planModeDialog" aria-labelledby="planModeTitle">
   <form id="planModeForm" method="dialog">
-    <header><h2 id="planModeTitle">Режим планування</h2><button type="button" id="planModeClose" aria-label="Закрити">×</button></header>
-    <div class="plan-mode-row">
-      <label><input type="radio" name="mode" value="deadline">Встигнути до</label>
-      <input type="time" id="planDeadline" aria-label="Час завершення" step="60" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header><h2 id="planModeTitle">Коли плануємо</h2><button type="button" id="planModeClose" aria-label="Закрити" autofocus>×</button></header>
+    <label class="plan-time-field" id="planDeadlineField">
+      <span>Час події · ГГ:ХХ</span>
+      <input type="text" id="planDeadline" inputmode="numeric" maxlength="5" autocomplete="off" enterkeyhint="done" aria-describedby="planTimeFeedback">
+    </label>
+    <label class="plan-time-field" id="planClockField" hidden>
+      <span>Час початку · ГГ:ХХ</span>
+      <input type="text" id="planClock" inputmode="numeric" maxlength="5" autocomplete="off" enterkeyhint="done" aria-describedby="planTimeFeedback">
+    </label>
+    <div class="plan-time-field" id="planDelayField" hidden>
+      <label for="planDelay">Хвилин до старту</label>
+      <div class="plan-delay-controls">
+        <input type="text" id="planDelay" inputmode="numeric" maxlength="4" autocomplete="off" enterkeyhint="done" aria-describedby="planTimeFeedback">
+        <button type="button" data-step="-10" aria-label="Зменшити затримку на 10 хвилин">−10</button>
+        <button type="button" data-step="10" aria-label="Збільшити затримку на 10 хвилин">+10</button>
+      </div>
     </div>
-    <div class="plan-mode-row">
-      <label><input type="radio" name="mode" value="clock">Почати о</label>
-      <input type="time" id="planClock" aria-label="Час початку" step="60" hidden>
-    </div>
-    <div class="plan-mode-row">
-      <label><input type="radio" name="mode" value="delay">Почати через</label>
-      <button type="button" id="planDelayToggle" aria-label="Змінити затримку старту" aria-controls="planDelayOptions" aria-expanded="false" hidden></button>
-    </div>
-    <div class="plan-delay-options" id="planDelayOptions" hidden>
-      <button type="button" data-minutes="1">1</button><button type="button" data-minutes="5">5</button>
-      <button type="button" data-minutes="10">10</button><button type="button" data-minutes="15">15</button>
-      <button type="button" data-minutes="30">30</button><button type="button" id="planCustomDelayToggle" aria-controls="planCustomDelay" aria-expanded="false">Інше</button>
-    </div>
-    <label class="plan-custom-delay" id="planCustomDelay" hidden>Хвилини <input type="number" id="planDelay" inputmode="numeric" min="1" max="1439" step="1" enterkeyhint="done"></label>
+    <p id="planTimeFeedback" class="plan-time-feedback" aria-live="polite"></p>
+    <fieldset class="plan-mode-choices" aria-label="Режим планування">
+      <label><input type="radio" name="mode" value="deadline"><span>Встигнути до</span></label>
+      <label><input type="radio" name="mode" value="clock"><span>Почати о</span></label>
+      <label><input type="radio" name="mode" value="delay"><span>Почати через</span></label>
+    </fieldset>
     <button class="plan-mode-confirm" type="submit">Готово</button>
   </form>
 </dialog>
@@ -901,6 +941,17 @@ if ('serviceWorker' in navigator) {
   </div>
 </div>
 
+<dialog class="delete-event-dialog" id="deleteEventDialog" aria-labelledby="deleteEventTitle" aria-describedby="deleteEventDescription">
+  <form method="dialog">
+    <h2 id="deleteEventTitle">Видалити цю подію?</h2>
+    <p id="deleteEventDescription">Подію та всі її завдання буде видалено.</p>
+    <div class="delete-event-actions">
+      <button value="cancel" autofocus>Залишити</button>
+      <button class="delete-event-confirm" id="deleteEventConfirm" type="button">Видалити</button>
+    </div>
+  </form>
+</dialog>
+
 <div class="toast" id="toast"></div>
 <div class="undo-toast" id="undoToast" inert>
   <div class="undo-timer">
@@ -926,14 +977,7 @@ const COLORS=[
 ];
 const cHex=id=>COLORS.find(c=>c.id===id)?.hex||'#D4A017';
 const cName=id=>COLORS.find(c=>c.id===id)?.name||'';
-function buttonAccentTextColor(hex){
-  const [r,g,b]=hex.slice(1).match(/../g).map(channel=>{
-    const srgb=parseInt(channel,16)/255;
-    return srgb<=.04045?srgb/12.92:((srgb+.055)/1.055)**2.4;
-  });
-  const luminance=.2126*r+.7152*g+.0722*b;
-  return (luminance+.05)/.05>=1.05/(luminance+.05)?'#000':'#fff';
-}
+
 
 // ── STATE ────────────────────────────────────────────────────────
 // task: {id, name, mins, colorId}
@@ -961,7 +1005,7 @@ function load(){
     startAt=Number.isInteger(d.startAt)?d.startAt:null;
     startClock=isClockTime(d.startClock)?d.startClock:'';
     if(planMode==='clock'&&!startClock)planMode='delay';
-    startDelay=Number.isInteger(d.startDelay)&&d.startDelay>=1&&d.startDelay<=1439?d.startDelay:d.startImmediately?1:5;
+    startDelay=Number.isInteger(d.startDelay)&&d.startDelay>=0&&d.startDelay<=1439?d.startDelay:d.startImmediately?1:5;
     startTimestamp=Number.isFinite(d.startTimestamp)?d.startTimestamp:null;
     defaultColorId=d.defaultColorId||'c5';
     tlOrder=d.tlOrder||[];tlCollapsed=d.tlCollapsed||{};
@@ -1024,7 +1068,6 @@ const savedButtonAccent=localStorage.getItem('kmt6_button_accent');
 function applyButtonAccent(color){
   const root=document.documentElement;
   root.style.setProperty('--button-accent',color.hex);
-  root.style.setProperty('--on-button-accent',buttonAccentTextColor(color.hex));
   document.getElementById('buttonAccentDot').style.background=color.hex;
   document.getElementById('buttonAccentLabel').textContent=color.name;
   buttonAccentOptions.querySelectorAll('button').forEach(option=>{
@@ -1195,11 +1238,15 @@ const planModeDialog=document.getElementById('planModeDialog');
 const planModeForm=document.getElementById('planModeForm');
 const planDeadlineInput=document.getElementById('planDeadline');
 const planClockInput=document.getElementById('planClock');
-const planDelayToggle=document.getElementById('planDelayToggle');
-const planDelayOptions=document.getElementById('planDelayOptions');
-const planCustomDelay=document.getElementById('planCustomDelay');
-const planCustomDelayToggle=document.getElementById('planCustomDelayToggle');
 const planDelayInput=document.getElementById('planDelay');
+const planTimeFields={
+  deadline:document.getElementById('planDeadlineField'),
+  clock:document.getElementById('planClockField'),
+  delay:document.getElementById('planDelayField'),
+};
+const planTimeFeedback=document.getElementById('planTimeFeedback');
+const planModeConfirm=planModeForm.querySelector('.plan-mode-confirm');
+const planDelaySteps=planTimeFields.delay.querySelectorAll('[data-step]');
 let planModeTrigger, planViewportHeight;
 
 function syncPlanViewport(){
@@ -1207,7 +1254,6 @@ function syncPlanViewport(){
   const viewport=window.visualViewport;
   const height=viewport?.height??window.innerHeight;
   const top=viewport?.offsetTop??0;
-  planModeDialog.style.setProperty('--plan-top',`${top}px`);
   planModeDialog.style.setProperty('--plan-height',`${height}px`);
   planModeDialog.style.setProperty('--plan-bottom',`${Math.max(0,window.innerHeight-top-height)}px`);
   const keyboardOpen=planViewportHeight-height>100;
@@ -1218,30 +1264,46 @@ function syncPlanViewport(){
   }
 }
 
-function showPlanDelayOptions(show){
-  planDelayOptions.hidden=!show;
-  planDelayToggle.setAttribute('aria-expanded',String(show));
-  if(!show){
-    planCustomDelay.hidden=true;
-    planCustomDelayToggle.setAttribute('aria-expanded','false');
+function readPlanTime(){
+  const mode=planModeForm.elements.mode.value;
+  const input=planTimeFields[mode].querySelector('input');
+  let value=input.value.trim();
+  if(mode==='delay'){
+    if(!/^\d{1,4}$/.test(value)||Number(value)>1439)return {input,error:'Введіть від 0 до 1439 хвилин'};
+    return {input,value:Number(value)};
   }
+  value=value.replace(/^(\d{2})(\d{2})$/,'$1:$2');
+  if(!isClockTime(value)){
+    const incomplete=/^\d{0,2}(?::\d?)?$|^\d{3}$/.test(value);
+    return {input,error:incomplete?'Впишіть години та хвилини':'Введіть час від 00:00 до 23:59'};
+  }
+  return {input,value};
 }
 
 function updatePlanModeForm(){
   const mode=planModeForm.elements.mode.value;
-  planDeadlineInput.hidden=mode!=='deadline';
-  planDeadlineInput.required=mode==='deadline';
-  planClockInput.hidden=mode!=='clock';
-  planClockInput.required=mode==='clock';
-  planDelayToggle.hidden=mode!=='delay';
-  planDelayInput.disabled=mode!=='delay';
-  planDelayInput.required=mode==='delay';
-  if(mode!=='delay')showPlanDelayOptions(false);
-  const delay=planDelayInput.value;
-  planDelayToggle.textContent=delay?`${delay} хв`:'Хвилини';
-  planDelayOptions.querySelectorAll('[data-minutes]').forEach(button=>{
-    button.setAttribute('aria-pressed',String(button.dataset.minutes===delay));
-  });
+  for(const [name,field] of Object.entries(planTimeFields))field.hidden=name!==mode;
+  const {input,value,error}=readPlanTime();
+  input.setAttribute('aria-invalid',String(Boolean(error)));
+  planTimeFeedback.classList.toggle('invalid',Boolean(error));
+  planModeConfirm.disabled=Boolean(error);
+  if(mode==='delay'){
+    planDelaySteps[0].disabled=Boolean(error)||value===0;
+    planDelaySteps[1].disabled=Boolean(error)||value===1439;
+  }
+  if(error){
+    planTimeFeedback.textContent=error;
+    return;
+  }
+  const total=tasks.reduce((sum,task)=>sum+task.mins,0);
+  if(mode==='deadline'){
+    planTimeFeedback.textContent='Почати о '+m2t(t2m(value)-total);
+  }else if(mode==='clock'){
+    planTimeFeedback.textContent='Фініш о '+m2t(t2m(value)+total);
+  }else{
+    const start=nowMin()+value;
+    planTimeFeedback.textContent='Почати о '+m2t(start)+' · фініш о '+m2t(start+total);
+  }
 }
 
 function openPlanMode(trigger=planTimeButton){
@@ -1251,47 +1313,37 @@ function openPlanMode(trigger=planTimeButton){
   planModeForm.elements.mode.value=planMode;
   planDeadlineInput.value=dlTime;
   planClockInput.value=startClock||m2t(nowMin()+5);
-  planDelayInput.value=startDelay;
-  showPlanDelayOptions(false);
+  planDelayInput.value=planMode==='delay'?String(startDelay):'0';
   updatePlanModeForm();
   planModeDialog.showModal();
   syncPlanViewport();
 }
 
-planModeForm.addEventListener('change',updatePlanModeForm);
-planDelayInput.addEventListener('input',updatePlanModeForm);
-planDelayInput.addEventListener('invalid',()=>{
-  showPlanDelayOptions(true);
-  planCustomDelay.hidden=false;
-  planCustomDelayToggle.setAttribute('aria-expanded','true');
-});
-planDelayToggle.addEventListener('click',()=>showPlanDelayOptions(planDelayOptions.hidden));
-planDelayOptions.addEventListener('click',event=>{
-  const minutes=event.target.closest('[data-minutes]')?.dataset.minutes;
-  if(!minutes)return;
-  planDelayInput.value=minutes;
+planModeForm.addEventListener('input',updatePlanModeForm);
+planDelaySteps.forEach(button=>button.addEventListener('click',()=>{
+  const {value,error}=readPlanTime();
+  if(error)return;
+  planDelayInput.value=String(Math.min(1439,Math.max(0,value+Number(button.dataset.step))));
   updatePlanModeForm();
-  showPlanDelayOptions(false);
-  planDelayToggle.focus();
-});
-planCustomDelayToggle.addEventListener('click',()=>{
-  planCustomDelay.hidden=false;
-  planCustomDelayToggle.setAttribute('aria-expanded','true');
-  planDelayInput.focus();
-  planDelayInput.select();
-});
+  if(button.disabled){
+    const otherStep=planDelaySteps[button===planDelaySteps[0]?1:0];
+    otherStep.focus({preventScroll:true});
+  }
+}));
 planModeForm.addEventListener('submit',event=>{
   event.preventDefault();
+  const {value,error}=readPlanTime();
+  if(error)return;
   const mode=planModeForm.elements.mode.value;
-  const clock=planClockInput.value;
-  const delay=Number(planDelayInput.value);
+  const clock=mode==='clock'?value:startClock;
+  const delay=mode==='delay'?value:startDelay;
   if(mode!==planMode||(mode==='clock'&&clock!==startClock)||(mode==='delay'&&delay!==startDelay)){
     startAt=null;
     startTimestamp=null;
     deadlineTimestamp=null;
   }
   planMode=mode;
-  if(mode==='deadline')setDeadline(planDeadlineInput.value);
+  if(mode==='deadline')setDeadline(value);
   if(mode==='clock')startClock=clock;
   if(mode==='delay')startDelay=delay;
   save();
@@ -1713,9 +1765,7 @@ function updateUndoBtn(){
   }
 }
 
-function undoAction(){
-  if(!actionHistory.length) return;
-  const snap=actionHistory.pop();
+function restoreHistorySnapshot(snap){
   ({tasks,dlTime,dlName,planMode,startClock,startDelay,startAt,startTimestamp,deadlineTimestamp,tlOrder,tlCollapsed,groupNames}=snap);
   applyPlanMode();
   if(tlTickInterval)renderTimeline();
@@ -1723,6 +1773,13 @@ function undoAction(){
   updateDlTimeDisplay();
   closeDeadlineName();
   updateUndoBtn();
+}
+
+function undoAction(){
+  if(!actionHistory.length)return;
+  const snapshot=actionHistory.pop();
+  if(snapshot===eventUndoSnapshot)hideUndoToast();
+  restoreHistorySnapshot(snapshot);
   showToast(actionHistory.length?`Відновлено · ще ${actionHistory.length}`:'Відновлено');
 }
 
@@ -1740,18 +1797,45 @@ function resetTimelineState(){
   document.querySelectorAll('.tl-name-inp').forEach(input=>{input.value=''});
 }
 
+const deleteEventDialog=document.getElementById('deleteEventDialog');
+let eventUndoSnapshot=null;
+
 function clearEvent(){
-  if(!confirm('Очистити подію і всі завдання?')) return;
-  pushHistory();
-  tasks=[]; dlTime='18:00'; dlName='';
-  resetTimelineState();
-  save(); exitSelMode(); renderTaskList();
-  updateDlTimeDisplay();
-  closeDeadlineName();
-  renderEmptyTimeline('Подію очищено');
+  if(!confirm('Очистити подію і всі завдання?'))return;
+  resetEvent('Подію очищено');
   closeSettings();
   showToast('Подію очищено');
 }
+
+function resetEvent(message){
+  pushHistory();
+  tasks=[];dlTime='18:00';dlName='';
+  resetTimelineState();
+  save();exitSelMode();renderTaskList();
+  updateDlTimeDisplay();
+  closeDeadlineName();
+  renderEmptyTimeline(message);
+  return actionHistory.at(-1);
+}
+
+document.getElementById('deleteEventConfirm').addEventListener('click',()=>{
+  deleteEventDialog.close('delete');
+  const snapshot=resetEvent('Подію видалено');
+  switchTab('plan',document.querySelector('[data-tab="plan"]'));
+  showUndoToast('Подію видалено',()=>{
+    const index=actionHistory.indexOf(snapshot);
+    if(index!==-1)actionHistory.splice(index,1);
+    const restoredIds=new Set(snapshot.tasks.map(task=>task.id));
+    const addedTasks=tasks.filter(task=>!restoredIds.has(task.id));
+    restoreHistorySnapshot({...snapshot,tasks:[...snapshot.tasks,...addedTasks]});
+    showToast('Подію відновлено');
+  },3000);
+  eventUndoSnapshot=snapshot;
+  document.querySelector('#undoToast .undo-btn').focus({preventScroll:true});
+});
+deleteEventDialog.addEventListener('close',()=>{
+  if(deleteEventDialog.returnValue!=='delete')document.querySelector('.tl-event-delete')?.focus({preventScroll:true});
+});
 
 // ── SORT BY COLOR ─────────────────────────────────────────────────
 function sortByColor(){
@@ -2011,7 +2095,7 @@ function makeTaskRow(t,i){
           tasks.splice(i+1,0,newT);save();renderTaskList();
           setTimeout(()=>{
             const rows=document.querySelectorAll('.task-row');
-            if(rows[i+1])rows[i+1].querySelector('.task-name-inp')?.focus();
+            if(rows[i+1])rows[i+1].querySelector('.task-name-inp')?.focus({preventScroll:true});
           },20);
         },120);
         return;
@@ -2020,7 +2104,7 @@ function makeTaskRow(t,i){
       tasks.splice(i+1,0,newT);save();renderTaskList();
       setTimeout(()=>{
         const rows=document.querySelectorAll('.task-row');
-        if(rows[i+1])rows[i+1].querySelector('.task-name-inp')?.focus();
+        if(rows[i+1])rows[i+1].querySelector('.task-name-inp')?.focus({preventScroll:true});
       },20);
     }
     if(e.key==='Backspace'&&inp.value===''&&tasks.length>1){
@@ -2028,12 +2112,18 @@ function makeTaskRow(t,i){
       tasks.splice(i,1);save();renderTaskList();
       setTimeout(()=>{
         const rows=document.querySelectorAll('.task-row');
-        if(rows[i-1])rows[i-1].querySelector('.task-name-inp')?.focus();
+        if(rows[i-1])rows[i-1].querySelector('.task-name-inp')?.focus({preventScroll:true});
       },20);
     }
   });
   inp.addEventListener('focus',()=>{
-    setTimeout(()=>inp.scrollIntoView({behavior:'smooth',block:'center'}),320);
+    const scrollArea=document.getElementById('scrollArea');
+    const viewport=scrollArea.getBoundingClientRect();
+    const footer=scrollArea.querySelector('.build-sticky').getBoundingClientRect();
+    const field=inp.getBoundingClientRect();
+    const visibleBottom=Math.min(viewport.bottom,footer.top);
+    if(field.bottom>visibleBottom)scrollArea.scrollTop+=field.bottom-visibleBottom;
+    else if(field.top<viewport.top)scrollArea.scrollTop-=viewport.top-field.top;
   });
 
   // duration wrapper (for hint positioning)
@@ -2077,7 +2167,7 @@ function addTask(colorId){
   save();renderTaskList();
   setTimeout(()=>{
     const rows=document.querySelectorAll('.task-row');
-    if(rows.length)rows[rows.length-1].querySelector('.task-name-inp')?.focus();
+    if(rows.length)rows[rows.length-1].querySelector('.task-name-inp')?.focus({preventScroll:true});
   },20);
 }
 
@@ -2558,6 +2648,17 @@ function renderTimeline(){
   const cap=document.createElement('div');cap.className='tl-cap';
   const capLabel=fromStart?'Завершення':'Дедлайн';
   cap.innerHTML=`<div><button type="button" class="tl-cap-time" aria-label="${capLabel} о ${timelineTime(endM)}. Утримуй, щоб посунути час" aria-expanded="${Boolean(timelineShift)}">${timelineTime(endM)}</button><div class="tl-cap-lbl">${capLabel}</div></div><div class="tl-cap-name">${escH(endName)}</div>`;
+  const deleteButton=document.createElement('button');
+  deleteButton.type='button';
+  deleteButton.className='tl-event-delete';
+  deleteButton.setAttribute('aria-label','Видалити подію');
+  deleteButton.setAttribute('aria-haspopup','dialog');
+  deleteButton.innerHTML='<svg viewBox="0 0 24 26" aria-hidden="true"><path d="M5 9v12a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4V9M3 6h18M9 2h6"/></svg>';
+  deleteButton.addEventListener('click',()=>{
+    deleteEventDialog.returnValue='';
+    deleteEventDialog.showModal();
+  });
+  cap.appendChild(deleteButton);
   container.appendChild(cap);
   setupTimelineShift(cap,startM,anchor);
 }
@@ -2641,6 +2742,7 @@ function showUndoToast(msg,action,duration){
   undoToastTimer=setTimeout(hideUndoToast,duration);
 }
 function hideUndoToast(){
+  eventUndoSnapshot=null;
   clearTimeout(undoToastTimer);
   undoToastAction=null;
   const toast=document.getElementById('undoToast');
@@ -2874,7 +2976,7 @@ function importJSON(e){
         !data.presets.every(preset=>typeof preset?.name==='string'&&taskList(preset.tasks??[])))||
         modern&&(!['deadline','clock','delay'].includes(schedule?.planMode)||!isClockTime(data.event?.time)||
         schedule.planMode==='clock'&&!isClockTime(schedule.startClock)||
-        !Number.isInteger(schedule.startDelay)||schedule.startDelay<1||schedule.startDelay>1439||
+        !Number.isInteger(schedule.startDelay)||schedule.startDelay<0||schedule.startDelay>1439||
         !Array.isArray(schedule.tlOrder)||!schedule.tlOrder.every(color=>typeof color==='string')||
         [schedule.startTimestamp,schedule.deadlineTimestamp].some(value=>value!==null&&
           (!Number.isFinite(value)||!Number.isFinite(new Date(value).getTime()))))){

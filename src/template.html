@@ -139,7 +139,7 @@
     </div>
   </div>
 
-  <p class="app-version">Версія 0.18</p>
+  <p class="app-version">Версія 0.19</p>
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
 </section>
 <dialog class="add-task-dialog" id="addTaskDialog" aria-labelledby="addTaskTitle">
@@ -164,25 +164,30 @@
 <!-- TIME PICKER SHEET -->
 <dialog class="plan-mode-dialog" id="planModeDialog" aria-labelledby="planModeTitle">
   <form id="planModeForm" method="dialog">
-    <header><h2 id="planModeTitle">Режим планування</h2><button type="button" id="planModeClose" aria-label="Закрити">×</button></header>
-    <div class="plan-mode-row">
-      <label><input type="radio" name="mode" value="deadline">Встигнути до</label>
-      <input type="time" id="planDeadline" aria-label="Час завершення" step="60" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header><h2 id="planModeTitle">Коли плануємо</h2><button type="button" id="planModeClose" aria-label="Закрити" autofocus>×</button></header>
+    <label class="plan-time-field" id="planDeadlineField">
+      <span>Час події · ГГ:ХХ</span>
+      <input type="text" id="planDeadline" inputmode="numeric" maxlength="5" autocomplete="off" enterkeyhint="done" aria-describedby="planTimeFeedback">
+    </label>
+    <label class="plan-time-field" id="planClockField" hidden>
+      <span>Час початку · ГГ:ХХ</span>
+      <input type="text" id="planClock" inputmode="numeric" maxlength="5" autocomplete="off" enterkeyhint="done" aria-describedby="planTimeFeedback">
+    </label>
+    <div class="plan-time-field" id="planDelayField" hidden>
+      <label for="planDelay">Хвилин до старту</label>
+      <div class="plan-delay-controls">
+        <input type="text" id="planDelay" inputmode="numeric" maxlength="4" autocomplete="off" enterkeyhint="done" aria-describedby="planTimeFeedback">
+        <button type="button" data-step="-10" aria-label="Зменшити затримку на 10 хвилин">−10</button>
+        <button type="button" data-step="10" aria-label="Збільшити затримку на 10 хвилин">+10</button>
+      </div>
     </div>
-    <div class="plan-mode-row">
-      <label><input type="radio" name="mode" value="clock">Почати о</label>
-      <input type="time" id="planClock" aria-label="Час початку" step="60" hidden>
-    </div>
-    <div class="plan-mode-row">
-      <label><input type="radio" name="mode" value="delay">Почати через</label>
-      <button type="button" id="planDelayToggle" aria-label="Змінити затримку старту" aria-controls="planDelayOptions" aria-expanded="false" hidden></button>
-    </div>
-    <div class="plan-delay-options" id="planDelayOptions" hidden>
-      <button type="button" data-minutes="1">1</button><button type="button" data-minutes="5">5</button>
-      <button type="button" data-minutes="10">10</button><button type="button" data-minutes="15">15</button>
-      <button type="button" data-minutes="30">30</button><button type="button" id="planCustomDelayToggle" aria-controls="planCustomDelay" aria-expanded="false">Інше</button>
-    </div>
-    <label class="plan-custom-delay" id="planCustomDelay" hidden>Хвилини <input type="number" id="planDelay" inputmode="numeric" min="1" max="1439" step="1" enterkeyhint="done"></label>
+    <p id="planTimeFeedback" class="plan-time-feedback" aria-live="polite"></p>
+    <fieldset class="plan-mode-choices" aria-label="Режим планування">
+      <label><input type="radio" name="mode" value="deadline"><span>Встигнути до</span></label>
+      <label><input type="radio" name="mode" value="clock"><span>Почати о</span></label>
+      <label><input type="radio" name="mode" value="delay"><span>Почати через</span></label>
+    </fieldset>
     <button class="plan-mode-confirm" type="submit">Готово</button>
   </form>
 </dialog>
@@ -268,6 +273,17 @@
     <button class="add-task-btn" style="padding-left:4px;color:var(--text3);font-size:13px" onclick="addPresetTask()">＋ Ще одне завдання в пресет</button>
   </div>
 </div>
+
+<dialog class="delete-event-dialog" id="deleteEventDialog" aria-labelledby="deleteEventTitle" aria-describedby="deleteEventDescription">
+  <form method="dialog">
+    <h2 id="deleteEventTitle">Видалити цю подію?</h2>
+    <p id="deleteEventDescription">Подію та всі її завдання буде видалено.</p>
+    <div class="delete-event-actions">
+      <button value="cancel" autofocus>Залишити</button>
+      <button class="delete-event-confirm" id="deleteEventConfirm" type="button">Видалити</button>
+    </div>
+  </form>
+</dialog>
 
 <div class="toast" id="toast"></div>
 <div class="undo-toast" id="undoToast" inert>

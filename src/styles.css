@@ -8,7 +8,7 @@
   --r:18px; --r-sm:12px; --r-xs:8px;
   --font:'Inter',system-ui,sans-serif;
   --tap:48px; --task-row-height:60px;
-  --button-accent:#2D9E6B; --on-button-accent:#000;
+  --button-accent:#2D9E6B; --on-button-accent:#fff;
 }
 [data-dark]{
   color-scheme:dark;
@@ -90,27 +90,42 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .dl-name-form button{padding:0 12px;border:0;border-radius:var(--r-xs);background:var(--button-accent);color:var(--on-button-accent);font:700 14px var(--font);cursor:pointer}
 .dl-time-btn{min-width:76px;min-height:44px;padding:0 12px;border:none;border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:750 21px var(--font);font-variant-numeric:tabular-nums;cursor:pointer;flex-shrink:0;touch-action:manipulation;-webkit-touch-callout:none}
 .dl-time-btn:active{background:var(--border)}
-.plan-mode-dialog{position:fixed;inset:var(--plan-top,0px) 0 var(--plan-bottom,0px);margin:auto;width:min(calc(100% - 24px),390px);max-height:calc(var(--plan-height,100dvh) - 12px);padding:12px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text);overflow:auto;overscroll-behavior:contain}
-.plan-mode-dialog.keyboard-open{margin-bottom:0;border-radius:var(--r) var(--r) 0 0;max-height:var(--plan-height,100dvh)}
+.plan-mode-dialog{
+  --plan-error:light-dark(#a82e29,#ff9e97);
+  position:fixed;inset:auto 0 var(--plan-bottom,0px);margin:0 auto;
+  width:min(100%,480px);max-height:var(--plan-height,100dvh);
+  padding:14px 16px max(16px,env(safe-area-inset-bottom));
+  border:1px solid var(--border);border-radius:var(--r) var(--r) 0 0;
+  background:var(--surface);color:var(--text);box-shadow:var(--shadow);
+  overflow:auto;overscroll-behavior:contain;
+}
+.plan-mode-dialog.keyboard-open{padding-bottom:12px}
 .plan-mode-dialog::backdrop{background:var(--overlay)}
-.plan-mode-dialog form{display:grid;gap:8px}
+.plan-mode-dialog form{display:grid;gap:10px}
+.plan-mode-dialog .sheet-handle{margin-bottom:0}
 .plan-mode-dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.plan-mode-dialog h2{font-size:17px}
-.plan-mode-dialog button,.plan-mode-dialog input:not([type=radio]){min-height:44px;padding:0 10px;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:650 14px var(--font)}
+.plan-mode-dialog h2{font-size:18px}
+.plan-mode-dialog button,.plan-time-field input,.plan-mode-choices span{
+  min-height:44px;border:1px solid var(--border);border-radius:var(--r-xs);
+  background:var(--surface2);color:var(--text);font:650 14px var(--font)
+}
 .plan-mode-dialog button{cursor:pointer}
 .plan-mode-dialog header button{width:44px;border:0;background:transparent;font-size:23px}
-.plan-mode-row{display:flex;align-items:center;gap:4px;padding:0 6px;border:1px solid var(--border);border-radius:var(--r-sm)}
-.plan-mode-row:has(input:checked){border-color:var(--button-accent);background:color-mix(in srgb,var(--button-accent) 12%,var(--surface))}
-.plan-mode-row label{display:flex;align-items:center;gap:7px;flex:1;min-height:44px;padding:4px;cursor:pointer;font-size:14px;font-weight:650}
-.plan-mode-row input[type=radio]{accent-color:var(--button-accent)}
-.plan-mode-row input[type=time]{min-width:0;width:106px;font-size:16px}
-.plan-delay-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:4px}
-.plan-delay-options button{padding:0 3px}
-.plan-delay-options button[aria-pressed=true]{border-color:var(--button-accent)}
-.plan-custom-delay{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.plan-custom-delay input{width:100px;font-size:16px!important}
-.plan-mode-dialog [hidden]{display:none}
+.plan-time-field{display:grid;gap:6px;font-size:13px;color:var(--text2)}
+.plan-time-field input{width:100%;min-width:0;padding:0 12px;font-size:23px;font-variant-numeric:tabular-nums}
+.plan-time-field input[aria-invalid=true]{border-color:var(--plan-error)}
+.plan-delay-controls{display:grid;grid-template-columns:minmax(0,1fr) 54px 54px;gap:6px}
+.plan-time-feedback{min-height:1.4em;font-size:13px;color:var(--text2)}
+.plan-time-feedback.invalid{color:var(--plan-error)}
+.plan-mode-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;border:0;min-width:0}
+.plan-mode-choices label{position:relative;cursor:pointer}
+.plan-mode-choices input{position:absolute;width:1px;height:1px;opacity:0}
+.plan-mode-choices span{height:100%;display:grid;place-items:center;text-align:center;padding:4px;font-size:13px}
+.plan-mode-choices input:checked + span{border-color:var(--button-accent);background:color-mix(in srgb,var(--button-accent) 15%,var(--surface))}
+.plan-mode-dialog :is(button,input):focus-visible,.plan-mode-choices input:focus-visible + span{outline:2px solid var(--button-accent);outline-offset:2px}
 .plan-mode-dialog .plan-mode-confirm{background:var(--button-accent);color:var(--on-button-accent);border-color:transparent}
+.plan-mode-dialog button:disabled{opacity:.48;cursor:default}
+.plan-mode-dialog [hidden]{display:none}
 .start-result{font-size:12px;color:var(--text2);margin-top:2px}
 
 /* TIME PICKER */
@@ -452,9 +467,29 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-empty{margin:20px 0 40px;padding:22px 18px;border-radius:var(--r-sm);background:var(--surface);box-shadow:var(--shadow);text-align:center;color:var(--text2);font-size:14px;font-weight:600;opacity:0;transform:translateY(8px) scale(.98);transition:opacity .24s ease,transform .24s ease}
 .tl-empty.show{opacity:1;transform:none}
 
-.tl-cap{position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:start;gap:14px;margin:0 0 40px;padding:12px 8px 2px 40px;color:var(--text)}
+.tl-cap{position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr) 44px;align-items:start;gap:14px;margin:0 0 40px;padding:12px 8px 2px 40px;color:var(--text)}
 .tl-cap::before{content:"";position:absolute;inset:0 auto auto 11px;width:2px;height:28px;background:var(--text2)}
 .tl-cap::after{content:"";position:absolute;inset:21px auto auto 5px;width:14px;height:14px;border:2px solid var(--text);border-radius:50%;background:var(--bg)}
+.tl-event-delete{
+  display:grid;place-items:center;width:44px;height:44px;
+  border:1px solid var(--border);border-radius:var(--r-xs);
+  background:var(--surface);color:var(--text2);cursor:pointer;
+}
+.tl-event-delete:hover,.tl-event-delete:focus-visible{color:var(--text);background:var(--surface2)}
+.tl-event-delete:focus-visible,.delete-event-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tl-event-delete svg{width:22px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.delete-event-dialog{
+  position:fixed;inset:0;margin:auto;width:min(390px,calc(100% - 24px));
+  max-height:calc(100dvh - 24px);padding:16px;overflow:auto;
+  border:1px solid var(--border);border-radius:var(--r);
+  background:var(--surface);color:var(--text);box-shadow:var(--shadow);
+}
+.delete-event-dialog::backdrop{background:var(--overlay)}
+.delete-event-dialog h2{font-size:18px}
+.delete-event-dialog p{margin:8px 0 16px;font-size:14px;color:var(--text2)}
+.delete-event-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.delete-event-actions button{min-height:44px;border:0;border-radius:var(--r-xs);background:var(--surface2);color:var(--text);font:650 14px var(--font);cursor:pointer}
+.delete-event-actions .delete-event-confirm{background:#ad3335;color:#fff}
 .tl-cap-lbl{margin-top:2px;color:var(--text2)}
 .tl-cap-name{padding-top:5px;overflow-wrap:anywhere}
 .tl-cap-time{min-height:44px;padding:0 6px;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--surface);color:var(--text);font-family:var(--font);line-height:32px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none}
@@ -559,10 +594,10 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 #taskCard.sel-mode ~ .build-sticky .add-task-fab{visibility:hidden}
 
 .add-task-dialog{
-  position:fixed;inset:auto 0 0;margin:0 auto;
+  position:fixed;inset:0;margin:auto;
   width:min(480px,calc(100% - 24px));max-height:calc(100dvh - 24px);
-  padding:16px 16px max(16px,env(safe-area-inset-bottom));overflow:auto;
-  border:1px solid var(--border);border-radius:var(--r) var(--r) 0 0;
+  padding:16px;overflow:auto;
+  border:1px solid var(--border);border-radius:var(--r);
   background:var(--surface);color:var(--text);box-shadow:var(--shadow);
 }
 .add-task-dialog[open]{animation:add-task-open .2s ease-out}

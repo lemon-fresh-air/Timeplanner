@@ -11,14 +11,7 @@ const COLORS=[
 ];
 const cHex=id=>COLORS.find(c=>c.id===id)?.hex||'#D4A017';
 const cName=id=>COLORS.find(c=>c.id===id)?.name||'';
-function buttonAccentTextColor(hex){
-  const [r,g,b]=hex.slice(1).match(/../g).map(channel=>{
-    const srgb=parseInt(channel,16)/255;
-    return srgb<=.04045?srgb/12.92:((srgb+.055)/1.055)**2.4;
-  });
-  const luminance=.2126*r+.7152*g+.0722*b;
-  return (luminance+.05)/.05>=1.05/(luminance+.05)?'#000':'#fff';
-}
+
 
 // ── STATE ────────────────────────────────────────────────────────
 // task: {id, name, mins, colorId}
@@ -46,7 +39,7 @@ function load(){
     startAt=Number.isInteger(d.startAt)?d.startAt:null;
     startClock=isClockTime(d.startClock)?d.startClock:'';
     if(planMode==='clock'&&!startClock)planMode='delay';
-    startDelay=Number.isInteger(d.startDelay)&&d.startDelay>=1&&d.startDelay<=1439?d.startDelay:d.startImmediately?1:5;
+    startDelay=Number.isInteger(d.startDelay)&&d.startDelay>=0&&d.startDelay<=1439?d.startDelay:d.startImmediately?1:5;
     startTimestamp=Number.isFinite(d.startTimestamp)?d.startTimestamp:null;
     defaultColorId=d.defaultColorId||'c5';
     tlOrder=d.tlOrder||[];tlCollapsed=d.tlCollapsed||{};
@@ -109,7 +102,6 @@ const savedButtonAccent=localStorage.getItem('kmt6_button_accent');
 function applyButtonAccent(color){
   const root=document.documentElement;
   root.style.setProperty('--button-accent',color.hex);
-  root.style.setProperty('--on-button-accent',buttonAccentTextColor(color.hex));
   document.getElementById('buttonAccentDot').style.background=color.hex;
   document.getElementById('buttonAccentLabel').textContent=color.name;
   buttonAccentOptions.querySelectorAll('button').forEach(option=>{
@@ -280,11 +272,15 @@ const planModeDialog=document.getElementById('planModeDialog');
 const planModeForm=document.getElementById('planModeForm');
 const planDeadlineInput=document.getElementById('planDeadline');
 const planClockInput=document.getElementById('planClock');
-const planDelayToggle=document.getElementById('planDelayToggle');
-const planDelayOptions=document.getElementById('planDelayOptions');
-const planCustomDelay=document.getElementById('planCustomDelay');
-const planCustomDelayToggle=document.getElementById('planCustomDelayToggle');
 const planDelayInput=document.getElementById('planDelay');
+const planTimeFields={
+  deadline:document.getElementById('planDeadlineField'),
+  clock:document.getElementById('planClockField'),
+  delay:document.getElementById('planDelayField'),
+};
+const planTimeFeedback=document.getElementById('planTimeFeedback');
+const planModeConfirm=planModeForm.querySelector('.plan-mode-confirm');
+const planDelaySteps=planTimeFields.delay.querySelectorAll('[data-step]');
 let planModeTrigger, planViewportHeight;
 
 function syncPlanViewport(){
@@ -292,7 +288,6 @@ function syncPlanViewport(){
   const viewport=window.visualViewport;
   const height=viewport?.height??window.innerHeight;
   const top=viewport?.offsetTop??0;
-  planModeDialog.style.setProperty('--plan-top',`${top}px`);
   planModeDialog.style.setProperty('--plan-height',`${height}px`);
   planModeDialog.style.setProperty('--plan-bottom',`${Math.max(0,window.innerHeight-top-height)}px`);
   const keyboardOpen=planViewportHeight-height>100;
@@ -303,30 +298,46 @@ function syncPlanViewport(){
   }
 }
 
-function showPlanDelayOptions(show){
-  planDelayOptions.hidden=!show;
-  planDelayToggle.setAttribute('aria-expanded',String(show));
-  if(!show){
-    planCustomDelay.hidden=true;
-    planCustomDelayToggle.setAttribute('aria-expanded','false');
+function readPlanTime(){
+  const mode=planModeForm.elements.mode.value;
+  const input=planTimeFields[mode].querySelector('input');
+  let value=input.value.trim();
+  if(mode==='delay'){
+    if(!/^\d{1,4}$/.test(value)||Number(value)>1439)return {input,error:'Введіть від 0 до 1439 хвилин'};
+    return {input,value:Number(value)};
   }
+  value=value.replace(/^(\d{2})(\d{2})$/,'$1:$2');
+  if(!isClockTime(value)){
+    const incomplete=/^\d{0,2}(?::\d?)?$|^\d{3}$/.test(value);
+    return {input,error:incomplete?'Впишіть години та хвилини':'Введіть час від 00:00 до 23:59'};
+  }
+  return {input,value};
 }
 
 function updatePlanModeForm(){
   const mode=planModeForm.elements.mode.value;
-  planDeadlineInput.hidden=mode!=='deadline';
-  planDeadlineInput.required=mode==='deadline';
-  planClockInput.hidden=mode!=='clock';
-  planClockInput.required=mode==='clock';
-  planDelayToggle.hidden=mode!=='delay';
-  planDelayInput.disabled=mode!=='delay';
-  planDelayInput.required=mode==='delay';
-  if(mode!=='delay')showPlanDelayOptions(false);
-  const delay=planDelayInput.value;
-  planDelayToggle.textContent=delay?`${delay} хв`:'Хвилини';
-  planDelayOptions.querySelectorAll('[data-minutes]').forEach(button=>{
-    button.setAttribute('aria-pressed',String(button.dataset.minutes===delay));
-  });
+  for(const [name,field] of Object.entries(planTimeFields))field.hidden=name!==mode;
+  const {input,value,error}=readPlanTime();
+  input.setAttribute('aria-invalid',String(Boolean(error)));
+  planTimeFeedback.classList.toggle('invalid',Boolean(error));
+  planModeConfirm.disabled=Boolean(error);
+  if(mode==='delay'){
+    planDelaySteps[0].disabled=Boolean(error)||value===0;
+    planDelaySteps[1].disabled=Boolean(error)||value===1439;
+  }
+  if(error){
+    planTimeFeedback.textContent=error;
+    return;
+  }
+  const total=tasks.reduce((sum,task)=>sum+task.mins,0);
+  if(mode==='deadline'){
+    planTimeFeedback.textContent='Почати о '+m2t(t2m(value)-total);
+  }else if(mode==='clock'){
+    planTimeFeedback.textContent='Фініш о '+m2t(t2m(value)+total);
+  }else{
+    const start=nowMin()+value;
+    planTimeFeedback.textContent='Почати о '+m2t(start)+' · фініш о '+m2t(start+total);
+  }
 }
 
 function openPlanMode(trigger=planTimeButton){
@@ -336,47 +347,37 @@ function openPlanMode(trigger=planTimeButton){
   planModeForm.elements.mode.value=planMode;
   planDeadlineInput.value=dlTime;
   planClockInput.value=startClock||m2t(nowMin()+5);
-  planDelayInput.value=startDelay;
-  showPlanDelayOptions(false);
+  planDelayInput.value=planMode==='delay'?String(startDelay):'0';
   updatePlanModeForm();
   planModeDialog.showModal();
   syncPlanViewport();
 }
 
-planModeForm.addEventListener('change',updatePlanModeForm);
-planDelayInput.addEventListener('input',updatePlanModeForm);
-planDelayInput.addEventListener('invalid',()=>{
-  showPlanDelayOptions(true);
-  planCustomDelay.hidden=false;
-  planCustomDelayToggle.setAttribute('aria-expanded','true');
-});
-planDelayToggle.addEventListener('click',()=>showPlanDelayOptions(planDelayOptions.hidden));
-planDelayOptions.addEventListener('click',event=>{
-  const minutes=event.target.closest('[data-minutes]')?.dataset.minutes;
-  if(!minutes)return;
-  planDelayInput.value=minutes;
+planModeForm.addEventListener('input',updatePlanModeForm);
+planDelaySteps.forEach(button=>button.addEventListener('click',()=>{
+  const {value,error}=readPlanTime();
+  if(error)return;
+  planDelayInput.value=String(Math.min(1439,Math.max(0,value+Number(button.dataset.step))));
   updatePlanModeForm();
-  showPlanDelayOptions(false);
-  planDelayToggle.focus();
-});
-planCustomDelayToggle.addEventListener('click',()=>{
-  planCustomDelay.hidden=false;
-  planCustomDelayToggle.setAttribute('aria-expanded','true');
-  planDelayInput.focus();
-  planDelayInput.select();
-});
+  if(button.disabled){
+    const otherStep=planDelaySteps[button===planDelaySteps[0]?1:0];
+    otherStep.focus({preventScroll:true});
+  }
+}));
 planModeForm.addEventListener('submit',event=>{
   event.preventDefault();
+  const {value,error}=readPlanTime();
+  if(error)return;
   const mode=planModeForm.elements.mode.value;
-  const clock=planClockInput.value;
-  const delay=Number(planDelayInput.value);
+  const clock=mode==='clock'?value:startClock;
+  const delay=mode==='delay'?value:startDelay;
   if(mode!==planMode||(mode==='clock'&&clock!==startClock)||(mode==='delay'&&delay!==startDelay)){
     startAt=null;
     startTimestamp=null;
     deadlineTimestamp=null;
   }
   planMode=mode;
-  if(mode==='deadline')setDeadline(planDeadlineInput.value);
+  if(mode==='deadline')setDeadline(value);
   if(mode==='clock')startClock=clock;
   if(mode==='delay')startDelay=delay;
   save();
@@ -798,9 +799,7 @@ function updateUndoBtn(){
   }
 }
 
-function undoAction(){
-  if(!actionHistory.length) return;
-  const snap=actionHistory.pop();
+function restoreHistorySnapshot(snap){
   ({tasks,dlTime,dlName,planMode,startClock,startDelay,startAt,startTimestamp,deadlineTimestamp,tlOrder,tlCollapsed,groupNames}=snap);
   applyPlanMode();
   if(tlTickInterval)renderTimeline();
@@ -808,6 +807,13 @@ function undoAction(){
   updateDlTimeDisplay();
   closeDeadlineName();
   updateUndoBtn();
+}
+
+function undoAction(){
+  if(!actionHistory.length)return;
+  const snapshot=actionHistory.pop();
+  if(snapshot===eventUndoSnapshot)hideUndoToast();
+  restoreHistorySnapshot(snapshot);
   showToast(actionHistory.length?`Відновлено · ще ${actionHistory.length}`:'Відновлено');
 }
 
@@ -825,18 +831,45 @@ function resetTimelineState(){
   document.querySelectorAll('.tl-name-inp').forEach(input=>{input.value=''});
 }
 
+const deleteEventDialog=document.getElementById('deleteEventDialog');
+let eventUndoSnapshot=null;
+
 function clearEvent(){
-  if(!confirm('Очистити подію і всі завдання?')) return;
-  pushHistory();
-  tasks=[]; dlTime='18:00'; dlName='';
-  resetTimelineState();
-  save(); exitSelMode(); renderTaskList();
-  updateDlTimeDisplay();
-  closeDeadlineName();
-  renderEmptyTimeline('Подію очищено');
+  if(!confirm('Очистити подію і всі завдання?'))return;
+  resetEvent('Подію очищено');
   closeSettings();
   showToast('Подію очищено');
 }
+
+function resetEvent(message){
+  pushHistory();
+  tasks=[];dlTime='18:00';dlName='';
+  resetTimelineState();
+  save();exitSelMode();renderTaskList();
+  updateDlTimeDisplay();
+  closeDeadlineName();
+  renderEmptyTimeline(message);
+  return actionHistory.at(-1);
+}
+
+document.getElementById('deleteEventConfirm').addEventListener('click',()=>{
+  deleteEventDialog.close('delete');
+  const snapshot=resetEvent('Подію видалено');
+  switchTab('plan',document.querySelector('[data-tab="plan"]'));
+  showUndoToast('Подію видалено',()=>{
+    const index=actionHistory.indexOf(snapshot);
+    if(index!==-1)actionHistory.splice(index,1);
+    const restoredIds=new Set(snapshot.tasks.map(task=>task.id));
+    const addedTasks=tasks.filter(task=>!restoredIds.has(task.id));
+    restoreHistorySnapshot({...snapshot,tasks:[...snapshot.tasks,...addedTasks]});
+    showToast('Подію відновлено');
+  },3000);
+  eventUndoSnapshot=snapshot;
+  document.querySelector('#undoToast .undo-btn').focus({preventScroll:true});
+});
+deleteEventDialog.addEventListener('close',()=>{
+  if(deleteEventDialog.returnValue!=='delete')document.querySelector('.tl-event-delete')?.focus({preventScroll:true});
+});
 
 // ── SORT BY COLOR ─────────────────────────────────────────────────
 function sortByColor(){
@@ -1096,7 +1129,7 @@ function makeTaskRow(t,i){
           tasks.splice(i+1,0,newT);save();renderTaskList();
           setTimeout(()=>{
             const rows=document.querySelectorAll('.task-row');
-            if(rows[i+1])rows[i+1].querySelector('.task-name-inp')?.focus();
+            if(rows[i+1])rows[i+1].querySelector('.task-name-inp')?.focus({preventScroll:true});
           },20);
         },120);
         return;
@@ -1105,7 +1138,7 @@ function makeTaskRow(t,i){
       tasks.splice(i+1,0,newT);save();renderTaskList();
       setTimeout(()=>{
         const rows=document.querySelectorAll('.task-row');
-        if(rows[i+1])rows[i+1].querySelector('.task-name-inp')?.focus();
+        if(rows[i+1])rows[i+1].querySelector('.task-name-inp')?.focus({preventScroll:true});
       },20);
     }
     if(e.key==='Backspace'&&inp.value===''&&tasks.length>1){
@@ -1113,12 +1146,18 @@ function makeTaskRow(t,i){
       tasks.splice(i,1);save();renderTaskList();
       setTimeout(()=>{
         const rows=document.querySelectorAll('.task-row');
-        if(rows[i-1])rows[i-1].querySelector('.task-name-inp')?.focus();
+        if(rows[i-1])rows[i-1].querySelector('.task-name-inp')?.focus({preventScroll:true});
       },20);
     }
   });
   inp.addEventListener('focus',()=>{
-    setTimeout(()=>inp.scrollIntoView({behavior:'smooth',block:'center'}),320);
+    const scrollArea=document.getElementById('scrollArea');
+    const viewport=scrollArea.getBoundingClientRect();
+    const footer=scrollArea.querySelector('.build-sticky').getBoundingClientRect();
+    const field=inp.getBoundingClientRect();
+    const visibleBottom=Math.min(viewport.bottom,footer.top);
+    if(field.bottom>visibleBottom)scrollArea.scrollTop+=field.bottom-visibleBottom;
+    else if(field.top<viewport.top)scrollArea.scrollTop-=viewport.top-field.top;
   });
 
   // duration wrapper (for hint positioning)
@@ -1162,7 +1201,7 @@ function addTask(colorId){
   save();renderTaskList();
   setTimeout(()=>{
     const rows=document.querySelectorAll('.task-row');
-    if(rows.length)rows[rows.length-1].querySelector('.task-name-inp')?.focus();
+    if(rows.length)rows[rows.length-1].querySelector('.task-name-inp')?.focus({preventScroll:true});
   },20);
 }
 
@@ -1643,6 +1682,17 @@ function renderTimeline(){
   const cap=document.createElement('div');cap.className='tl-cap';
   const capLabel=fromStart?'Завершення':'Дедлайн';
   cap.innerHTML=`<div><button type="button" class="tl-cap-time" aria-label="${capLabel} о ${timelineTime(endM)}. Утримуй, щоб посунути час" aria-expanded="${Boolean(timelineShift)}">${timelineTime(endM)}</button><div class="tl-cap-lbl">${capLabel}</div></div><div class="tl-cap-name">${escH(endName)}</div>`;
+  const deleteButton=document.createElement('button');
+  deleteButton.type='button';
+  deleteButton.className='tl-event-delete';
+  deleteButton.setAttribute('aria-label','Видалити подію');
+  deleteButton.setAttribute('aria-haspopup','dialog');
+  deleteButton.innerHTML='<svg viewBox="0 0 24 26" aria-hidden="true"><path d="M5 9v12a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4V9M3 6h18M9 2h6"/></svg>';
+  deleteButton.addEventListener('click',()=>{
+    deleteEventDialog.returnValue='';
+    deleteEventDialog.showModal();
+  });
+  cap.appendChild(deleteButton);
   container.appendChild(cap);
   setupTimelineShift(cap,startM,anchor);
 }
@@ -1726,6 +1776,7 @@ function showUndoToast(msg,action,duration){
   undoToastTimer=setTimeout(hideUndoToast,duration);
 }
 function hideUndoToast(){
+  eventUndoSnapshot=null;
   clearTimeout(undoToastTimer);
   undoToastAction=null;
   const toast=document.getElementById('undoToast');
@@ -1959,7 +2010,7 @@ function importJSON(e){
         !data.presets.every(preset=>typeof preset?.name==='string'&&taskList(preset.tasks??[])))||
         modern&&(!['deadline','clock','delay'].includes(schedule?.planMode)||!isClockTime(data.event?.time)||
         schedule.planMode==='clock'&&!isClockTime(schedule.startClock)||
-        !Number.isInteger(schedule.startDelay)||schedule.startDelay<1||schedule.startDelay>1439||
+        !Number.isInteger(schedule.startDelay)||schedule.startDelay<0||schedule.startDelay>1439||
         !Array.isArray(schedule.tlOrder)||!schedule.tlOrder.every(color=>typeof color==='string')||
         [schedule.startTimestamp,schedule.deadlineTimestamp].some(value=>value!==null&&
           (!Number.isFinite(value)||!Number.isFinite(new Date(value).getTime()))))){
