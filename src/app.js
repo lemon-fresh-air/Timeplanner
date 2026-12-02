@@ -229,7 +229,6 @@ function switchTab(tab,el){
   el.setAttribute('aria-current','page');
   document.getElementById('panel-'+tab).classList.add('active');
   if(tab==='events')renderEventLibrary();
-  if(tab==='plan')updateEventButton.hidden=!activeSavedEvent();
   if(tab==='tl'){
     renderTimeline();
     if(tlTickInterval)clearInterval(tlTickInterval);
@@ -673,18 +672,18 @@ function setupTaskDrag(){
       offsetX:event.clientX-rect.left,offsetY:event.clientY-rect.top,armed:selectedIds.has(id),canSwipe};
     if(canSelect&&!gesture.armed)gesture.timer=setTimeout(()=>{
       suppressClick=true;
-      gesture.armed=true;
+      gesture.selecting=true;
       if(!row.isConnected)return;
       row.setPointerCapture(event.pointerId);
       enterSelMode(id);
     },450);
   });
-  // A long press can arm a touch that began while the row was scrollable.
+  // Keep the selection press still until release. A new press on a selected row can drag.
   list.addEventListener('touchmove',event=>{
-    if(gesture?.armed&&event.cancelable)event.preventDefault();
+    if((gesture?.armed||gesture?.selecting)&&event.cancelable)event.preventDefault();
   },{passive:false});
   window.addEventListener('pointermove',event=>{
-    if(gesture?.pointerId!==event.pointerId)return;
+    if(gesture?.pointerId!==event.pointerId||gesture.selecting)return;
     if(gesture.preview){
       gesture.x=event.clientX;
       gesture.y=event.clientY;
@@ -1404,33 +1403,63 @@ function savePresetEdit(){
 }
 
 // ── BUILD TIMELINE ───────────────────────────────────────────────
-function buildTimeline(){
+function buildTimeline(name){
   const namedTasks=tasks.filter(task=>task.name?.trim());
+  if(!namedTasks.length){
+    if(tasks.length){
+      pushHistory();
+      tasks=[];
+      tlOrder=[];tlCollapsed={};tlSelected=null;
+      save();
+      renderTaskList();
+      renderEmptyTimeline();
+    }
+    showToast('Спочатку додай завдання з назвами');
+    return false;
+  }
+
+  const previous=activeSavedEvent();
+  const plan=currentPlan(namedTasks);
+  if(name!==undefined)plan.name=name;
+  if(previous&&!plan.name){
+    showEventDialog(null,previous,false,true);
+    return false;
+  }
+
+  const now=Date.now();
+  const schedule={
+    startAt,startTimestamp,deadlineTimestamp,
+    tlOrder:[...new Set(namedTasks.map(task=>task.colorId))],
+    tlCollapsed:{}
+  };
+  if(planMode==='deadline'){
+    schedule.deadlineTimestamp=clockDate(t2m(dlTime),now,true).getTime();
+  }else{
+    schedule.startTimestamp=planMode==='clock'
+      ?clockDate(t2m(startClock),now,true).getTime()
+      :now+startDelay*MINUTE;
+    schedule.startAt=localMinutes(schedule.startTimestamp);
+  }
+  const snapshot={...schedule,tasks:namedTasks};
+  if(previous){
+    if(!storeEventPlan(plan,previous,snapshot)){
+      if(!eventLibraryDialog.open)showToast('Не вдалося зберегти план');
+      return false;
+    }
+  }else{
+    save({...snapshot,dlName:plan.name});
+    dlName=plan.name;
+    closeDeadlineName();
+  }
   if(namedTasks.length!==tasks.length){
     pushHistory();
     tasks=namedTasks;
     renderTaskList();
-    if(!tasks.length){
-      tlOrder=[];tlCollapsed={};tlSelected=null;
-      save();
-      renderEmptyTimeline();
-    }
   }
-  if(!tasks.length){showToast('Спочатку додай завдання з назвами');return;}
-  const now=Date.now();
-  if(planMode!=='deadline'){
-    startTimestamp=planMode==='clock' ? clockDate(t2m(startClock),now,true).getTime() : now+startDelay*MINUTE;
-    startAt=localMinutes(startTimestamp);
-  }else{
-    deadlineTimestamp=clockDate(t2m(dlTime),now,true).getTime();
-  }
-  if(!deadlineNameForm.hidden){
-    dlName=deadlineNameInput.value.trim();
-    closeDeadlineName();
-  }
-  const seen=[];tasks.forEach(t=>{if(!seen.includes(t.colorId))seen.push(t.colorId)});
-  tlOrder=seen;tlCollapsed={};tlSelected=null;save();
+  ({startAt,startTimestamp,deadlineTimestamp,tlOrder,tlCollapsed}=schedule);
+  tlSelected=null;
   switchTab('tl',document.querySelector('[data-tab="tl"]'));
+  return true;
 }
 
 // ── RENDER TIMELINE ──────────────────────────────────────────────
@@ -1462,7 +1491,7 @@ function renderEmptyTimeline(message='Додай завдання, щоб поб
   requestAnimationFrame(()=>container.querySelector('.tl-empty')?.classList.add('show'));
 }
 
-function renderTimeline(){
+function renderTimeline(shiftCap=null){
   const shift=timelineShift?.offset??0;
   const total=tasks.reduce((s,t)=>s+t.mins,0);
   if(!tasks.length){renderEmptyTimeline();return}
@@ -1497,7 +1526,10 @@ function renderTimeline(){
   // smaller blocks: ~2px per minute, min 64px per group
   const PX=Math.min(3.5,Math.max(1.8,180/Math.max(totalForPx,30)));
   const container=document.getElementById('tlGroups');
-  container.innerHTML='';
+  container.classList.toggle('shifting',Boolean(timelineShift));
+  if(shiftCap){
+    for(const child of [...container.children])if(child!==shiftCap)child.remove();
+  }else container.replaceChildren();
 
   // figure out which task (if any) is happening right now, walking the full sequence
   let activeTaskId=null;
@@ -1711,7 +1743,7 @@ function renderTimeline(){
       }
     });
 
-    grpEl.appendChild(blk);container.appendChild(grpEl);
+    grpEl.appendChild(blk);container.insertBefore(grpEl,shiftCap);
 
     if(!isCol){
       const tasksEl=blk.querySelector('.tl-tasks');
@@ -1724,8 +1756,14 @@ function renderTimeline(){
     cur+=gTot;
   });
 
-  const cap=document.createElement('div');cap.className='tl-cap';
   const capLabel=fromStart?'Завершення':'Дедлайн';
+  if(shiftCap){
+    const time=shiftCap.querySelector('.tl-cap-time');
+    time.textContent=timelineTime(endM);
+    time.setAttribute('aria-label',capLabel+' о '+time.textContent);
+    return;
+  }
+  const cap=document.createElement('div');cap.className='tl-cap';
   cap.innerHTML=`<div><button type="button" class="tl-cap-time" aria-label="${capLabel} о ${timelineTime(endM)}. Утримуй, щоб посунути час" aria-expanded="${Boolean(timelineShift)}">${timelineTime(endM)}</button><div class="tl-cap-lbl">${capLabel}</div></div><div class="tl-cap-name">${escH(endName)}</div>`;
   const eventActions=document.createElement('div');
   eventActions.className='tl-event-actions';
@@ -1777,18 +1815,21 @@ function setupTimelineShift(cap,start,anchor){
   if(!timelineShift)return;
   const controls=document.createElement('div');controls.className='tl-shift';
   controls.setAttribute('role','group');controls.setAttribute('aria-label','Посунути час');
-  controls.innerHTML='<button type="button" class="tl-shift-minus">−5 хв</button><button type="button" class="tl-shift-plus">+5 хв</button><button type="button" class="tl-shift-done">Готово</button><button type="button" class="tl-shift-cancel" aria-label="Скасувати зсув">×</button>';
+  controls.innerHTML='<button type="button" class="tl-shift-minus">−5 хв</button><button type="button" class="tl-shift-plus">+5 хв</button><button type="button" class="tl-shift-done">Готово</button>';
   cap.append(controls);
-  controls.querySelector('.tl-shift-minus').onclick=()=>adjust(-5,'.tl-shift-minus');
-  controls.querySelector('.tl-shift-plus').onclick=()=>adjust(5,'.tl-shift-plus');
+  controls.querySelector('.tl-shift-minus').onclick=()=>adjust(-5);
+  controls.querySelector('.tl-shift-plus').onclick=()=>adjust(5);
   controls.querySelector('.tl-shift-done').onclick=()=>finish(true);
-  controls.querySelector('.tl-shift-cancel').onclick=()=>finish(false);
+  cap.addEventListener('cancelshift',()=>finish(false));
   cap.addEventListener('keydown',event=>{if(event.key==='Escape')finish(false);});
 
-  function adjust(delta,control){
+  function adjust(delta){
+    const panel=cap.closest('.panel');
+    const scroller=getComputedStyle(panel).overflowY==='auto'?panel:document.getElementById('scrollArea');
+    const scrollTop=scroller.scrollTop;
     timelineShift.offset+=delta;
-    renderTimeline();
-    focusControl(control);
+    renderTimeline(cap);
+    scroller.scrollTop=scrollTop;
   }
   function finish(commit){
     const draft=timelineShift;
@@ -2032,18 +2073,17 @@ function deletePresetWithUndo(p){
 }
 // ── SAVED EVENTS ────────────────────────────────────────────────
 const eventList=document.getElementById('eventList');
-const updateEventButton=document.getElementById('updateCurrentEvent');
 const eventLibraryDialog=document.getElementById('eventLibraryDialog');
 const eventNameField=document.getElementById('eventNameField');
 const eventNameInput=document.getElementById('eventLibraryName');
 const eventLibraryError=document.getElementById('eventLibraryError');
 const eventDialogSave=eventLibraryDialog.querySelector('[value="save"]');
 const eventDialogDiscard=eventLibraryDialog.querySelector('[value="discard"]');
-let pendingEvent=null, eventToUpdate=null, pendingEventEdit=false;
+let pendingEvent=null, eventToUpdate=null, pendingEventEdit=false, pendingTimelineBuild=false;
 
-function currentPlan(){
+function currentPlan(planTasks=tasks){
   const name=(deadlineNameForm.hidden?dlName:deadlineNameInput.value).trim();
-  return {name,planMode,dlTime,startClock,startDelay,tasks:tasks.map(({name,mins,colorId})=>({name,mins,colorId}))};
+  return {name,planMode,dlTime,startClock,startDelay,tasks:planTasks.map(({name,mins,colorId})=>({name,mins,colorId}))};
 }
 
 function eventMatchesPlan(event,plan){
@@ -2104,7 +2144,8 @@ eventList.addEventListener('keydown',event=>{
   }
 });
 
-function showEventDialog(target,update,edit=false){
+function showEventDialog(target,update,edit=false,build=false){
+  pendingTimelineBuild=build;
   pendingEventEdit=edit;
   pendingEvent=target;
   eventToUpdate=update;
@@ -2118,7 +2159,7 @@ function showEventDialog(target,update,edit=false){
   eventNameInput.value='';
   eventNameInput.setCustomValidity('');
   eventLibraryError.hidden=true;
-  eventDialogSave.textContent=target?'Зберегти й відкрити':update?'Зберегти зміни':'Зберегти план';
+  eventDialogSave.textContent=target?'Зберегти й відкрити':build?'Зібрати таймлайн':'Зберегти план';
   eventDialogDiscard.hidden=!target;
   eventLibraryDialog.showModal();
   (eventNameField.hidden?eventLibraryDialog.querySelector('[value="cancel"]'):eventNameInput).focus();
@@ -2140,7 +2181,10 @@ eventLibraryDialog.querySelector('form').addEventListener('submit',event=>{
       eventNameInput.reportValidity();
       return;
     }
-    if(!storeEventPlan(plan,eventToUpdate)){
+    const saved=pendingTimelineBuild
+      ?buildTimeline(plan.name)
+      :storeEventPlan(plan,eventToUpdate);
+    if(!saved){
       eventLibraryError.textContent='Не вдалося зберегти план. Спробуйте ще раз.';
       eventLibraryError.hidden=false;
       return;
@@ -2151,17 +2195,17 @@ eventLibraryDialog.querySelector('form').addEventListener('submit',event=>{
   if(target)openSavedEvent(events.find(record=>record.id===target.id),pendingEventEdit);
   else{
     renderEventLibrary();
-    (eventToUpdate?updateEventButton:document.querySelector('.tl-event-save'))?.focus();
+    document.querySelector('.tl-event-save')?.focus({preventScroll:true});
   }
 });
 
-function storeEventPlan(plan,previous){
+function storeEventPlan(plan,previous,overrides={}){
   let id=previous?.id??uid();
   while(!previous&&events.some(event=>event.id===id))id=uid();
   const record={id,...plan};
   const next=previous?events.map(event=>event.id===record.id?record:event):[...events,record];
   try{
-    save({events:next,activeEventId:record.id,dlName:record.name});
+    save({...overrides,events:next,activeEventId:record.id,dlName:record.name});
   }catch{
     return false;
   }
@@ -2173,24 +2217,19 @@ function storeEventPlan(plan,previous){
   return true;
 }
 
-function saveCurrentPlan(previous=null){
+function saveCurrentPlan(){
   const plan=currentPlan();
   if(!plan.name){
-    showEventDialog(null,previous);
+    showEventDialog(null,null);
     return;
   }
-  if(!storeEventPlan(plan,previous)){
+  if(!storeEventPlan(plan,null)){
     showToast('Не вдалося зберегти план');
     return;
   }
   renderEventLibrary();
-  (previous?updateEventButton:document.querySelector('.tl-event-save'))?.focus();
+  document.querySelector('.tl-event-save')?.focus();
 }
-
-updateEventButton.addEventListener('click',()=>{
-  const event=activeSavedEvent();
-  if(event)saveCurrentPlan(event);
-});
 
 function requestEventOpen(event,edit){
   const plan=currentPlan();
@@ -2415,7 +2454,7 @@ function setupMobileBack(){
       if(!deadlineNameForm.hidden)add('name',closeDeadlineName);
       if(selMode)add('selection',exitSelMode);
     }
-    if(timelineShift)add('shift',()=>document.querySelector('.tl-shift-cancel')?.click());
+    if(timelineShift)add('shift',()=>document.querySelector('.tl-cap')?.dispatchEvent(new Event('cancelshift')));
     const menuScope=!settingsScreen.hidden?'#settingsScreen':tab==='events'?'#eventList':null;
     for(const menu of menuScope?document.querySelectorAll(menuScope+' details[open]'):[]){
       add(menu,()=>{menu.open=false;menu.querySelector('summary').focus({preventScroll:true});});
@@ -2560,7 +2599,7 @@ document.getElementById('addWithColor').addEventListener('click',()=>{
   openColorSheet('add');
   document.querySelector('#colorGrid .color-swatch')?.focus();
 });
-load();updateEventButton.hidden=!activeSavedEvent();applyTheme();applyNumbering();applyPlanMode();renderTaskList();
+load();applyTheme();applyNumbering();applyPlanMode();renderTaskList();
 updateDlTimeDisplay();
 closeDeadlineName();
 setInterval(updateStartModePreview,10000);

@@ -57,12 +57,11 @@
       <div class="task-list-inner" id="taskListInner"></div>
     </div>
 
-    <button class="build-btn event-update" id="updateCurrentEvent" type="button" hidden>Зберегти зміни</button>
     <div class="build-sticky">
       <button type="button" class="add-task-fab" id="addTaskButton" aria-label="Додати завдання" aria-haspopup="dialog" aria-keyshortcuts="Shift+Enter" title="Додати завдання. Довге натискання або Shift+Enter відкриває способи додавання">
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>
       </button>
-      <button class="build-btn" onclick="buildTimeline()">Зібрати таймлайн →</button>
+      <button class="build-btn" onclick="buildTimeline()">Зібрати таймлайн</button>
     </div>
 
   </div><!-- /plan -->
@@ -170,7 +169,7 @@
     </div>
   </div>
 
-  <p class="app-version">Версія 0.22</p>
+  <p class="app-version">Версія 0.22.1</p>
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
 </section>
 <dialog class="add-task-dialog" id="addTaskDialog" aria-labelledby="addTaskTitle">
