@@ -38,7 +38,7 @@ function load(){
     const d=JSON.parse(localStorage.getItem('kmt6')||'{}');
     tasks=d.tasks||[];presets=d.presets||defPresets();
     events=Array.isArray(d.events)?d.events:[];
-    activeEventId=events.some(event=>event.id===d.activeEventId)?d.activeEventId:null;
+    activeEventId=typeof d.activeEventId==='string'?d.activeEventId:null;
     dlTime=isClockTime(d.dlTime)?d.dlTime:'18:00';dlName=d.dlName||'';
     planMode=d.planMode==='clock'?'clock':['start','delay'].includes(d.planMode)?'delay':'deadline';
     startAt=Number.isInteger(d.startAt)?d.startAt:null;
@@ -937,16 +937,27 @@ let eventUndoSnapshot=null;
 
 function clearEvent(){
   if(!confirm('Очистити подію і всі завдання?'))return;
-  resetEvent('Подію очищено');
+  if(!resetEvent('Подію очищено'))return;
   closeSettings();
   showToast('Подію очищено');
 }
 
-function resetEvent(message){
+function resetEvent(message,deleteCurrent=false){
+  const next=emptyPlan();
+  const remaining=deleteCurrent?events.filter(event=>event.id!==activeEventId):events;
+  try{
+    save({...next,events:remaining,activeEventId:deleteCurrent?null:activeEventId});
+  }catch{
+    showToast('Не вдалося зберегти зміни');
+    return null;
+  }
   pushHistory();
-  tasks=[];dlTime='18:00';dlName='';
+  ({tasks,dlTime,dlName,planMode,startClock,startDelay}=next);
+  events=remaining;
+  if(deleteCurrent)activeEventId=null;
+  applyPlanMode();
   resetTimelineState();
-  save();exitSelMode();renderTaskList();
+  exitSelMode();renderTaskList();
   updateDlTimeDisplay();
   closeDeadlineName();
   renderEmptyTimeline(message);
@@ -955,7 +966,8 @@ function resetEvent(message){
 
 document.getElementById('deleteEventConfirm').addEventListener('click',()=>{
   deleteEventDialog.close('delete');
-  const snapshot=resetEvent('Подію видалено');
+  const snapshot=resetEvent('Подію видалено',true);
+  if(!snapshot)return;
   switchTab('plan',document.querySelector('[data-tab="plan"]'));
   showUndoToast('Подію видалено',()=>{
     const index=actionHistory.indexOf(snapshot);
@@ -1462,7 +1474,7 @@ function savePresetEdit(){
 }
 
 // ── BUILD TIMELINE ───────────────────────────────────────────────
-function buildTimeline(name){
+function buildTimeline(){
   const namedTasks=tasks.filter(task=>task.name?.trim());
   if(!namedTasks.length){
     if(tasks.length){
@@ -1477,13 +1489,7 @@ function buildTimeline(name){
     return false;
   }
 
-  const previous=activeSavedEvent();
-  const plan=currentPlan(namedTasks);
-  if(name!==undefined)plan.name=name;
-  if(previous&&!plan.name){
-    showEventDialog(null,previous,false,true);
-    return false;
-  }
+  const name=currentPlan().name;
 
   const now=Date.now();
   const schedule={
@@ -1500,16 +1506,14 @@ function buildTimeline(name){
     schedule.startAt=localMinutes(schedule.startTimestamp);
   }
   const snapshot={...schedule,tasks:namedTasks};
-  if(previous){
-    if(!storeEventPlan(plan,previous,snapshot)){
-      if(!eventLibraryDialog.open)showToast('Не вдалося зберегти план');
-      return false;
-    }
-  }else{
-    save({...snapshot,dlName:plan.name});
-    dlName=plan.name;
-    closeDeadlineName();
+  try{
+    save({...snapshot,dlName:name});
+  }catch{
+    showToast('Не вдалося зберегти план');
+    return false;
   }
+  dlName=name;
+  closeDeadlineName();
   if(namedTasks.length!==tasks.length){
     pushHistory();
     tasks=namedTasks;
@@ -1832,8 +1836,8 @@ function renderTimeline(shiftCap=null){
   const saveButton=document.createElement('button');
   saveButton.type='button';
   saveButton.className='tl-event-save';
-  saveButton.setAttribute('aria-label','Зберегти план як нову подію');
-  saveButton.title='Зберегти план як нову подію';
+  saveButton.setAttribute('aria-label','Зберегти поточну подію');
+  saveButton.title='Зберегти поточну подію';
   saveButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h13l4 4v13a1 1 0 0 1-1 1Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg>';
   saveButton.addEventListener('click',()=>saveCurrentPlan());
   const deleteButton=document.createElement('button');
@@ -1979,8 +1983,14 @@ deadlineNameToggle.addEventListener('click',()=>{
 
 deadlineNameForm.addEventListener('submit',event=>{
   event.preventDefault();
-  dlName=deadlineNameInput.value.trim();
-  save();
+  const name=deadlineNameInput.value.trim();
+  try{
+    save({dlName:name});
+  }catch{
+    showToast('Не вдалося зберегти назву');
+    return;
+  }
+  dlName=name;
   closeDeadlineName();
   deadlineNameToggle.focus();
 });
@@ -2135,63 +2145,87 @@ function deletePresetWithUndo(p){
 }
 // ── SAVED EVENTS ────────────────────────────────────────────────
 const eventList=document.getElementById('eventList');
-const eventLibraryDialog=document.getElementById('eventLibraryDialog');
-const eventNameField=document.getElementById('eventNameField');
-const eventNameInput=document.getElementById('eventLibraryName');
-const eventLibraryError=document.getElementById('eventLibraryError');
-const eventDialogSave=eventLibraryDialog.querySelector('[value="save"]');
-const eventDialogDiscard=eventLibraryDialog.querySelector('[value="discard"]');
-let pendingEvent=null, eventToUpdate=null, pendingEventEdit=false, pendingTimelineBuild=false;
+const eventCurrent=document.getElementById('eventCurrent');
 
-function currentPlan(planTasks=tasks){
+function timelineFields({
+  startAt=null,startTimestamp=null,deadlineTimestamp=null,tlOrder=[],tlCollapsed={},groupNames={}
+}={}){
+  return {startAt,startTimestamp,deadlineTimestamp,tlOrder:[...tlOrder],tlCollapsed:{...tlCollapsed},groupNames:{...groupNames}};
+}
+
+function emptyPlan(){
+  return {dlName:'',planMode:'deadline',dlTime:'18:00',startClock:'',startDelay:5,tasks:[],...timelineFields()};
+}
+
+function currentPlan(){
   const name=(deadlineNameForm.hidden?dlName:deadlineNameInput.value).trim();
-  return {name,planMode,dlTime,startClock,startDelay,tasks:planTasks.map(({name,mins,colorId})=>({name,mins,colorId}))};
+  return {name,planMode,dlTime,startClock,startDelay,tasks,...timelineFields({
+    startAt,startTimestamp,deadlineTimestamp,tlOrder,tlCollapsed,groupNames
+  })};
 }
 
 function eventMatchesPlan(event,plan){
-  return JSON.stringify(currentPlanFields(event))===JSON.stringify(currentPlanFields(plan));
+  const fields=({name,planMode,dlTime,startClock,startDelay,tasks,...schedule})=>[
+    name,planMode,dlTime,startClock,startDelay,tasks.map(task=>[task.name,task.mins,task.colorId]),
+    timelineFields(schedule)
+  ];
+  return JSON.stringify(fields(event))===JSON.stringify(fields(plan));
 }
 
-function currentPlanFields({name,planMode,dlTime,startClock,startDelay,tasks}){
-  return [name,planMode,dlTime,startClock,startDelay,tasks.map(task=>[task.name,task.mins,task.colorId])];
+function archivedPlan(plan){
+  if(!activeEventId&&eventMatchesPlan({...emptyPlan(),name:''},plan))return null;
+  let id=activeEventId;
+  if(!id){
+    do{id=uid()}while(events.some(event=>event.id===id));
+  }
+  return {id,...plan,tasks:plan.tasks.map(task=>({...task}))};
 }
 
-function activeSavedEvent(){
-  return events.find(event=>event.id===activeEventId);
+function updateEventList(record){
+  if(!record)return events;
+  return events.some(event=>event.id===record.id)
+    ?events.map(event=>event.id===record.id?record:event)
+    :[...events,record];
 }
 
 function renderEventLibrary(){
   eventList.replaceChildren();
-  document.getElementById('eventEmpty').hidden=events.length>0;
-  for(const event of events){
-    const row=document.createElement('li');
-    row.className='event-row';
-    row.innerHTML=`<div class="event-info"><span class="event-title"></span><span class="event-detail"></span></div>
-      <details class="event-menu" name="event-actions"><summary>⋯</summary>
-        <div class="event-menu-actions">
-          <button class="settings-row" data-action="edit" type="button">Редагувати подію</button>
-          <button class="settings-row danger" data-action="delete" type="button">Видалити</button>
-          <button class="settings-row" data-action="start" type="button">Розпочати</button>
-        </div>
-      </details>`;
-    row.querySelector('.event-title').textContent=event.name;
-    const time=event.planMode==='deadline'?`До ${event.dlTime}`:
-      event.planMode==='clock'?`Початок о ${event.startClock}`:`Початок через ${event.startDelay} хв`;
-    const count=event.tasks.length;
-    const total=event.tasks.reduce((sum,task)=>sum+task.mins,0);
-    row.querySelector('.event-detail').textContent=`${time} · ${count} ${taskWord(count)} · ${total} хв`;
-    row.querySelector('summary').setAttribute('aria-label',`Дії для події «${event.name}»`);
-    const menu=row.querySelector('.event-menu');
-    menu.querySelector('.event-menu-actions').addEventListener('click',click=>{
-      const action=click.target.closest('button')?.dataset.action;
-      if(!action)return;
-      menu.open=false;
-      menu.querySelector('summary').focus();
-      if(action==='delete')deleteSavedEvent(event);
-      else requestEventOpen(event,action==='edit');
-    });
-    eventList.append(row);
-  }
+  const collected=events.filter(event=>event.id!==activeEventId);
+  document.getElementById('eventEmpty').hidden=collected.length>0;
+  eventCurrent.replaceChildren(eventRow(currentPlan(),true));
+  for(const event of collected)eventList.append(eventRow(event));
+}
+
+function eventRow(event,current=false){
+  const row=document.createElement(current?'div':'li');
+  row.className='event-row';
+  row.innerHTML=`<button type="button" class="event-info"><span class="event-title"></span><span class="event-detail"></span></button>
+    <details class="event-menu" name="event-actions"><summary>⋯</summary>
+      <div class="event-menu-actions">
+        <button class="settings-row" data-action="edit" type="button">Редагувати назву</button>
+        <button class="settings-row danger" data-action="delete" type="button">Видалити</button>
+      </div>
+    </details>`;
+  const title=event.name.trim()||'Без назви';
+  row.querySelector('.event-title').textContent=title;
+  row.querySelector('.event-info').addEventListener('click',()=>current?goToPlan():switchEvent(event));
+  const time=event.planMode==='deadline'?`До ${event.dlTime}`:
+    event.planMode==='clock'?`Початок о ${event.startClock}`:`Початок через ${event.startDelay} хв`;
+  const count=event.tasks.length;
+  const total=event.tasks.reduce((sum,task)=>sum+task.mins,0);
+  row.querySelector('.event-detail').textContent=`${time} · ${count} ${taskWord(count)} · ${total} хв`;
+  if(current){row.querySelector('.event-menu').remove();return row;}
+  row.querySelector('summary').setAttribute('aria-label',`Дії для події «${title}»`);
+  const menu=row.querySelector('.event-menu');
+  menu.querySelector('.event-menu-actions').addEventListener('click',click=>{
+    const action=click.target.closest('button')?.dataset.action;
+    if(!action)return;
+    menu.open=false;
+    menu.querySelector('summary').focus();
+    if(action==='delete')deleteSavedEvent(event);
+    else if(switchEvent(event))deadlineNameToggle.click();
+  });
+  return row;
 }
 
 document.addEventListener('click',event=>{
@@ -2206,109 +2240,23 @@ eventList.addEventListener('keydown',event=>{
   }
 });
 
-function showEventDialog(target,update,edit=false,build=false){
-  pendingTimelineBuild=build;
-  pendingEventEdit=edit;
-  pendingEvent=target;
-  eventToUpdate=update;
-  const plan=currentPlan();
-  document.getElementById('eventLibraryDialogTitle').textContent=target?'Незбережені зміни':'Назва події';
-  const description=document.getElementById('eventLibraryDialogText');
-  description.hidden=!target;
-  description.textContent=target?`Зберегти поточний план перед відкриттям «${target.name}»?`:'';
-  eventNameField.hidden=Boolean(plan.name);
-  eventNameInput.disabled=Boolean(plan.name);
-  eventNameInput.value='';
-  eventNameInput.setCustomValidity('');
-  eventLibraryError.hidden=true;
-  eventDialogSave.textContent=target?'Зберегти й відкрити':build?'Зібрати таймлайн':'Зберегти план';
-  eventDialogDiscard.hidden=!target;
-  eventLibraryDialog.showModal();
-  (eventNameField.hidden?eventLibraryDialog.querySelector('[value="cancel"]'):eventNameInput).focus();
-}
+document.getElementById('eventAdd').addEventListener('click',()=>switchEvent());
 
-eventNameInput.addEventListener('input',()=>eventNameInput.setCustomValidity(''));
-eventLibraryDialog.querySelector('form').addEventListener('submit',event=>{
-  event.preventDefault();
-  const action=event.submitter?.value??'save';
-  if(action==='cancel'){
-    eventLibraryDialog.close();
-    return;
-  }
-  if(action==='save'){
-    const plan=currentPlan();
-    if(!plan.name)plan.name=eventNameInput.value.trim();
-    if(!plan.name){
-      eventNameInput.setCustomValidity('Введіть назву події');
-      eventNameInput.reportValidity();
-      return;
-    }
-    const saved=pendingTimelineBuild
-      ?buildTimeline(plan.name)
-      :storeEventPlan(plan,eventToUpdate);
-    if(!saved){
-      eventLibraryError.textContent='Не вдалося зберегти план. Спробуйте ще раз.';
-      eventLibraryError.hidden=false;
-      return;
-    }
-  }
-  const target=pendingEvent;
-  eventLibraryDialog.close();
-  if(target)openSavedEvent(events.find(record=>record.id===target.id),pendingEventEdit);
-  else{
-    renderEventLibrary();
-    document.querySelector('.tl-event-save')?.focus({preventScroll:true});
-  }
-});
-
-function storeEventPlan(plan,previous,overrides={}){
-  let id=previous?.id??uid();
-  while(!previous&&events.some(event=>event.id===id))id=uid();
-  const record={id,...plan};
-  const next=previous?events.map(event=>event.id===record.id?record:event):[...events,record];
+function saveCurrentPlan(){
+  const record=archivedPlan(currentPlan());
+  if(!record)return;
+  const next=updateEventList(record);
   try{
-    save({...overrides,events:next,activeEventId:record.id,dlName:record.name});
+    save({events:next,activeEventId:record.id,dlName:record.name});
   }catch{
-    return false;
+    showToast('Не вдалося зберегти план');
+    return;
   }
   events=next;
   activeEventId=record.id;
   dlName=record.name;
   closeDeadlineName();
-  showToast(previous?'Подію оновлено':'Нову подію збережено');
-  return true;
-}
-
-function saveCurrentPlan(){
-  const plan=currentPlan();
-  if(!plan.name){
-    showEventDialog(null,null);
-    return;
-  }
-  if(!storeEventPlan(plan,null)){
-    showToast('Не вдалося зберегти план');
-    return;
-  }
-  renderEventLibrary();
-  document.querySelector('.tl-event-save')?.focus();
-}
-
-function requestEventOpen(event,edit){
-  const plan=currentPlan();
-  const active=activeSavedEvent();
-  if(edit&&active?.id===event.id){
-    goToPlan();
-    if(deadlineNameForm.hidden)deadlineNameToggle.click();
-    else deadlineNameInput.focus();
-    return;
-  }
-  const hasContent=Boolean(plan.name)||plan.tasks.length>0;
-  const hasSchedule=plan.planMode!=='deadline'||plan.dlTime!=='18:00';
-  if((hasContent||hasSchedule)&&(!active||!eventMatchesPlan(active,plan))){
-    showEventDialog(event,active,edit);
-    return;
-  }
-  openSavedEvent(event,edit);
+  showToast('Поточну подію збережено');
 }
 
 function goToPlan(){
@@ -2317,32 +2265,36 @@ function goToPlan(){
   tab.focus({preventScroll:true});
 }
 
-function openSavedEvent(event,edit){
-  const {id,name,planMode:mode,dlTime:time,startClock:clock,startDelay:delay}=event;
-  const nextTasks=event.tasks.map(task=>({...task,id:uid()}));
+function switchEvent(target){
+  const next=target?{
+    dlName:target.name,planMode:target.planMode,dlTime:target.dlTime,startClock:target.startClock,
+    startDelay:target.startDelay,tasks:target.tasks.map(task=>({...task,id:task.id??uid()})),
+    ...timelineFields(target)
+  }:emptyPlan();
+  const nextEvents=updateEventList(archivedPlan(currentPlan()));
+  const nextId=target?.id??null;
   try{
-    save({activeEventId:id,dlName:name,planMode:mode,dlTime:time,startClock:clock,startDelay:delay,
-      tasks:nextTasks,startAt:null,startTimestamp:null,deadlineTimestamp:null,tlOrder:[],tlCollapsed:{},groupNames:{}});
+    save({...next,events:nextEvents,activeEventId:nextId});
   }catch{
-    showToast('Не вдалося відкрити подію');
-    return;
+    goToPlan();
+    showToast('Не вдалося зберегти поточний план. Спробуйте ще раз.');
+    return false;
   }
-  activeEventId=id;
-  dlName=name;planMode=mode;dlTime=time;startClock=clock;startDelay=delay;
-  tasks=nextTasks;
-  resetTimelineState();
+  events=nextEvents;
+  activeEventId=nextId;
+  ({tasks,dlName,planMode,dlTime,startClock,startDelay,startAt,startTimestamp,
+    deadlineTimestamp,tlOrder,tlCollapsed,groupNames}=next);
+  tlSelected=null;
   actionHistory=[];
   updateUndoBtn();
-  // A task deletion belongs to the previous working plan.
   if(undoToastAction&&undoToastScope==='plan')hideUndoToast();
   exitSelMode();
   renderTaskList();
   applyPlanMode();
   updateDlTimeDisplay();
   closeDeadlineName();
-  renderEmptyTimeline();
   goToPlan();
-  if(edit)deadlineNameToggle.click();
+  return true;
 }
 
 function deleteSavedEvent(event){
@@ -2373,15 +2325,16 @@ function deleteSavedEvent(event){
 }
 
 function exportJSON(){
+  const plan=currentPlan();
   const data={
     format:'timeplanner-backup',
     appId:'timeplanner',
-    formatVersion:3,
+    formatVersion:4,
     exportedAt:new Date().toISOString(),
     data:{
-      event:{name:dlName,time:dlTime},
-      schedule:{planMode,startClock,startDelay,startTimestamp,deadlineTimestamp,tlOrder},
-      tasks,presets,events,
+      event:{name:plan.name,time:dlTime},
+      schedule:{planMode,startClock,startDelay,...timelineFields(plan)},
+      tasks,presets,activeEventId,events:events.filter(event=>event.id!==activeEventId),
     },
   };
   const json=JSON.stringify(data,null,2);
@@ -2401,13 +2354,23 @@ function triggerImport(){
   document.getElementById('importFileInput').click();
 }
 
+function validTimelineFields(schedule){
+  const validMap=(map,type)=>map===undefined||map!==null&&typeof map==='object'&&!Array.isArray(map)&&
+    Object.values(map).every(value=>typeof value===type);
+  const validTimestamp=value=>value==null||Number.isFinite(value)&&Number.isFinite(new Date(value).getTime());
+  return (schedule.startAt==null||Number.isInteger(schedule.startAt)&&schedule.startAt>=0&&schedule.startAt<1440)&&
+    validTimestamp(schedule.startTimestamp)&&validTimestamp(schedule.deadlineTimestamp)&&
+    (schedule.tlOrder===undefined||Array.isArray(schedule.tlOrder)&&schedule.tlOrder.every(color=>typeof color==='string'))&&
+    validMap(schedule.tlCollapsed,'boolean')&&validMap(schedule.groupNames,'string');
+}
+
 function validSavedEvents(list){
   if(!Array.isArray(list))return false;
   const ids=new Set();
   return list.every(event=>{
     if(typeof event?.id!=='string'||!event.id||ids.has(event.id))return false;
     ids.add(event.id);
-    return typeof event.name==='string'&&Boolean(event.name.trim())&&
+    return typeof event.name==='string'&&validTimelineFields(event)&&
       ['deadline','clock','delay'].includes(event.planMode)&&isClockTime(event.dlTime)&&
       (isClockTime(event.startClock)||event.startClock===''&&event.planMode!=='clock')&&
       Number.isInteger(event.startDelay)&&event.startDelay>=0&&event.startDelay<=1439&&
@@ -2423,20 +2386,21 @@ function importJSON(e){
   reader.onload=ev=>{
     try{
       const backup=JSON.parse(ev.target.result);
-      const modern=backup?.format==='timeplanner-backup'&&backup.appId==='timeplanner'&&[2,3].includes(backup.formatVersion);
+      const modern=backup?.format==='timeplanner-backup'&&backup.appId==='timeplanner'&&[2,3,4].includes(backup.formatVersion);
       const legacy=backup?.version===1&&backup.format===undefined;
       const data=modern?backup.data:legacy?backup:null;
       const schedule=modern?data?.schedule:null;
-      const importedEvents=modern&&backup.formatVersion===3?data?.events:[];
+      const importedEvents=modern&&backup.formatVersion>=3?data?.events:[];
+      const importedActiveId=modern&&backup.formatVersion===4?data?.activeEventId:null;
       const taskList=list=>Array.isArray(list)&&list.every(task=>task&&typeof task==='object');
-      if(!validSavedEvents(importedEvents)||!taskList(data?.tasks)||data.presets!=null&&(!Array.isArray(data.presets)||
+      if(!validSavedEvents(importedEvents)||importedActiveId!=null&&
+        (typeof importedActiveId!=='string'||!importedActiveId||importedEvents.some(event=>event.id===importedActiveId))||
+        !taskList(data?.tasks)||data.presets!=null&&(!Array.isArray(data.presets)||
         !data.presets.every(preset=>typeof preset?.name==='string'&&taskList(preset.tasks??[])))||
         modern&&(!['deadline','clock','delay'].includes(schedule?.planMode)||!isClockTime(data.event?.time)||
         schedule.planMode==='clock'&&!isClockTime(schedule.startClock)||
         !Number.isInteger(schedule.startDelay)||schedule.startDelay<0||schedule.startDelay>1439||
-        !Array.isArray(schedule.tlOrder)||!schedule.tlOrder.every(color=>typeof color==='string')||
-        [schedule.startTimestamp,schedule.deadlineTimestamp].some(value=>value!==null&&
-          (!Number.isFinite(value)||!Number.isFinite(new Date(value).getTime()))))){
+        !Array.isArray(schedule.tlOrder)||!validTimelineFields(schedule))){
         showToast('Невірний формат файлу');return;
       }
       const next={
@@ -2446,11 +2410,7 @@ function importJSON(e){
         planMode:schedule?.planMode??'deadline',
         startClock:isClockTime(schedule?.startClock)?schedule.startClock:'',
         startDelay:schedule?.startDelay??5,
-        startTimestamp:schedule?.startTimestamp??null,
-        deadlineTimestamp:schedule?.deadlineTimestamp??null,
-        tlOrder:schedule?.tlOrder??[],
-        tlCollapsed:{},
-        groupNames:{},
+        ...timelineFields(schedule??{}),
         tasks:data.tasks.map(task=>({
           id:uid(),
           name:typeof task.name==='string'?task.name:'',
@@ -2460,7 +2420,7 @@ function importJSON(e){
         presets:[...presets],
         events:[...events],
       };
-      next.startAt=next.startTimestamp===null?null:localMinutes(next.startTimestamp);
+      if(schedule?.startAt===undefined&&next.startTimestamp!==null)next.startAt=localMinutes(next.startTimestamp);
       for(const preset of data.presets??[]){
         if(!next.presets.some(item=>item.name===preset.name)){
           next.presets.push({id:uid(),name:preset.name,tasks:(preset.tasks||[]).map(task=>({
@@ -2468,15 +2428,23 @@ function importJSON(e){
           }))});
         }
       }
-      for(const event of importedEvents){
+      const incoming=[...importedEvents];
+      if(importedActiveId){
+        incoming.push({
+          id:importedActiveId,name:next.dlName,planMode:next.planMode,dlTime:next.dlTime,
+          startClock:next.startClock,startDelay:next.startDelay,tasks:next.tasks,...timelineFields(next)
+        });
+      }
+      for(const event of incoming){
         let id=event.id;
         let existing=next.events.find(item=>item.id===id);
-        for(let suffix=2;existing&&!eventMatchesPlan(existing,event);suffix++){
-          id=event.id+'-'+suffix;
-          if(importedEvents.some(item=>item.id===id))continue;
+        let suffix=2;
+        while(existing&&!eventMatchesPlan(existing,event)){
+          do{id=event.id+'-'+suffix++}while(incoming.some(item=>item.id===id));
           existing=next.events.find(item=>item.id===id);
         }
         if(!existing)next.events.push({...event,id});
+        if(event.id===importedActiveId)next.activeEventId=id;
       }
       if((tasks.length||currentPlan().name)&&
         !confirm('Імпорт замінить поточний план. Щоб зробити резервну копію, скасуйте імпорт і виберіть «Експорт JSON». Продовжити?'))return;
@@ -2486,7 +2454,7 @@ function importJSON(e){
       timelineShift=null;
       resetTimelineState();
       ({activeEventId,dlName,dlTime,planMode,startClock,startDelay,startTimestamp,deadlineTimestamp,
-        startAt,tlOrder,tasks,presets,events}=next);
+        startAt,tlOrder,tlCollapsed,groupNames,tasks,presets,events}=next);
       renderTaskList();
       applyPlanMode();
       updateDlTimeDisplay();

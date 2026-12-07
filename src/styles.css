@@ -100,10 +100,16 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 
 /* ── SAVED EVENTS ── */
 #panel-events{width:min(100%,620px);margin-inline:auto;padding-bottom:16px}
-#eventLibraryTitle{font-size:24px;margin:4px 0 14px}
+.event-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 16px}
+#eventLibraryTitle{font-size:24px}
+.event-add{width:44px;height:44px;border:0;border-radius:var(--r-xs);background:var(--button-accent);color:var(--on-button-accent);font:650 24px var(--font);cursor:pointer}
+.event-section-title{font-size:14px;margin:0 0 8px}
+.event-current{margin-bottom:20px}
+.event-current .event-row{border:1px solid var(--border)}
 .event-list{list-style:none;display:grid;gap:6px;padding:0}
 .event-row{display:flex;align-items:center;min-height:60px;border-radius:var(--r-sm);background:var(--surface)}
-.event-info{flex:1;min-width:0;padding:8px 12px 8px 14px;color:var(--text);font:650 15px var(--font)}
+.event-info{align-self:stretch;text-align:left;background:none;border:0;border-radius:inherit;cursor:pointer;flex:1;min-width:0;padding:8px 12px 8px 14px;color:var(--text);font:650 15px var(--font)}
+.event-info:hover{background:var(--surface2)}
 .event-title,.event-detail{display:block;overflow-wrap:anywhere}
 .event-detail{margin-top:4px;color:var(--text2);font:500 12px var(--font)}
 .event-menu{position:relative;margin-right:4px}
@@ -113,10 +119,7 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .event-menu-actions{position:absolute;z-index:2;right:0;top:100%;width:max-content;border:1px solid var(--border);border-radius:var(--r-xs);background:var(--surface);box-shadow:var(--shadow)}
 .event-menu-actions .settings-row{padding-inline:14px}
 .event-empty{color:var(--text2);font-size:14px}
-#panel-events [hidden],.event-library-dialog [hidden]{display:none}
-.event-library-dialog .delete-event-actions{grid-template-columns:1fr;margin-top:12px}
-.event-library-dialog .event-primary{background:var(--button-accent);color:var(--on-button-accent)}
-.event-name-field{display:grid;gap:6px;margin-top:12px;font-size:14px;font-weight:650}
+#panel-events [hidden]{display:none}
 
 /* ── PLAN CARD ── */
 .dl-card{background:var(--surface);border-radius:16px;padding:8px 10px 8px 14px;min-height:var(--task-row-height);margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-shrink:0}

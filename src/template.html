@@ -84,9 +84,15 @@
   </div>
 
   <section class="panel" id="panel-events" aria-labelledby="eventLibraryTitle">
-    <h1 id="eventLibraryTitle">Збережені події</h1>
+    <header class="event-header">
+      <h1 id="eventLibraryTitle">Події</h1>
+      <button class="event-add" id="eventAdd" type="button" aria-label="Створити подію">＋</button>
+    </header>
+    <h2 class="event-section-title">Поточна</h2>
+    <div class="event-current" id="eventCurrent"></div>
+    <h2 class="event-section-title">Зібрані</h2>
     <ul class="event-list" id="eventList"></ul>
-    <p class="event-empty" id="eventEmpty">Щоб зберегти план, натисніть дискету внизу таймлайна.</p>
+    <p class="event-empty" id="eventEmpty">Зібраних подій ще немає.</p>
   </section>
 </div><!-- /scroll -->
 <div class="tab-swipe-space" aria-hidden="true"></div>
@@ -308,24 +314,7 @@
   </form>
 </dialog>
 
-<dialog class="delete-event-dialog event-library-dialog" id="eventLibraryDialog" aria-labelledby="eventLibraryDialogTitle" aria-describedby="eventLibraryDialogText">
-  <form method="dialog">
-    <h2 id="eventLibraryDialogTitle"></h2>
-    <p id="eventLibraryDialogText"></p>
-    <label class="event-name-field" id="eventNameField">
-      Назва події
-      <input class="dl-name-inp" id="eventLibraryName" required autocomplete="off">
-    </label>
-    <p class="event-library-error" id="eventLibraryError" role="alert" hidden></p>
-    <div class="delete-event-actions">
-      <button class="event-primary" value="save"></button>
-      <button value="discard" formnovalidate>Відкрити без збереження</button>
-      <button value="cancel" formnovalidate>Скасувати</button>
-    </div>
-  </form>
-</dialog>
-
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
 <div class="undo-toast" id="undoToast" inert>
   <div class="undo-timer">
     <svg width="36" height="36" viewBox="0 0 36 36">
