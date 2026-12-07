@@ -24,6 +24,7 @@ html,body{overflow:auto}
 .color-option{width:calc(20% - 10px)}
 .toast{bottom:32px}
 @media (min-width:900px){
+  .tab-swipe-space{display:none}
   .scroll-area{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:clamp(20px,2.5vw,44px);overflow:hidden;align-items:stretch}
   .panel,.panel.active{display:block;overflow-y:auto;min-height:0;min-width:0;padding:0 8px 20px;scrollbar-width:thin}
   .panel::-webkit-scrollbar{width:8px}

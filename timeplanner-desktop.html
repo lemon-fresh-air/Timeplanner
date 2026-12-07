@@ -32,7 +32,7 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 
 
 /* Settings screen */
-.show-settings > :is(.scroll-area,.desktop-heading){display:none}
+.show-settings > :is(.scroll-area,.tab-swipe-space,.desktop-heading){display:none}
 .app > .tabs{order:1}
 .show-settings .tab.active{background:transparent;color:var(--text2)}
 .settings-screen{font-family:var(--font);flex:1;min-height:0;overflow-y:auto;width:min(100%,620px);margin-inline:auto;padding:12px 16px max(16px,env(safe-area-inset-bottom))}
@@ -98,8 +98,9 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tab:focus-visible,.menu-btn:focus-visible{outline:2px solid var(--text);outline-offset:-2px}
 
 /* ── SCROLL ── */
-.scroll-area{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 16px 0;min-height:0}
+.scroll-area{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 16px 0;min-height:0;touch-action:pan-y pinch-zoom}
 .scroll-area::-webkit-scrollbar{display:none}
+.tab-swipe-space{flex:0 0 26px;touch-action:pan-y pinch-zoom}
 .panel{display:none}.panel.active{display:block}
 #panel-plan.active{display:flex;flex-direction:column;min-height:100%}
 
@@ -710,6 +711,7 @@ html,body{overflow:auto}
 .color-option{width:calc(20% - 10px)}
 .toast{bottom:32px}
 @media (min-width:900px){
+  .tab-swipe-space{display:none}
   .scroll-area{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:clamp(20px,2.5vw,44px);overflow:hidden;align-items:stretch}
   .panel,.panel.active{display:block;overflow-y:auto;min-height:0;min-width:0;padding:0 8px 20px;scrollbar-width:thin}
   .panel::-webkit-scrollbar{width:8px}
@@ -827,6 +829,7 @@ html,body{overflow:auto}
     <p class="event-empty" id="eventEmpty">Щоб зберегти план, натисніть дискету внизу таймлайна.</p>
   </section>
 </div><!-- /scroll -->
+<div class="tab-swipe-space" aria-hidden="true"></div>
 <nav class="tabs" aria-label="Навігація">
   <button class="tab active" data-tab="plan" aria-current="page" onclick="switchTab('plan',this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg><span>Завдання</span></button>
   <button class="tab" data-tab="tl" onclick="switchTab('tl',this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Таймлайн</span></button>
@@ -1316,6 +1319,59 @@ function switchTab(tab,el){
   if(window.matchMedia('(min-width:900px)').matches){document.getElementById('panel-'+tab).scrollTop=0;}else{document.getElementById('scrollArea').scrollTop=0;}
 }
 
+function setupTabSwipe(){
+  const space=document.querySelector('.tab-swipe-space');
+  const tabs=[...document.querySelectorAll('.tabs [data-tab]')];
+  const scrollArea=document.getElementById(window.matchMedia('(min-width:900px)').matches?'panel-plan':'scrollArea');
+  const freeSpace='#scrollArea, .panel, #taskListInner, .task-card, #tlGroups, .tl-group, .event-list, .tab-swipe-space';
+  let gesture=null;
+  let transition=null;
+
+  function canSwipe(tab){
+    return space.getClientRects().length>0&&settingsScreen.hidden&&
+      !document.querySelector('dialog[open], .sheet-overlay.open')&&
+      !(tab==='plan'&&selMode)&&!(tab==='tl'&&(timelineShift||tlSelected));
+  }
+
+  function start(event){
+    if(event.pointerType!=='touch'||!event.isPrimary||!event.target.matches(freeSpace))return;
+    const tab=tabs.find(button=>button.classList.contains('active'));
+    if(!tab||!canSwipe(tab.dataset.tab))return;
+    gesture={id:event.pointerId,x:event.clientX,y:event.clientY,tab};
+  }
+
+  scrollArea.addEventListener('pointerdown',start);
+  space.addEventListener('pointerdown',start);
+  window.addEventListener('pointerdown',event=>{
+    if(event.pointerType==='touch'&&!event.isPrimary)gesture=null;
+  });
+  window.addEventListener('pointercancel',event=>{
+    if(gesture?.id===event.pointerId)gesture=null;
+  });
+  window.addEventListener('pointerup',event=>{
+    if(gesture?.id!==event.pointerId)return;
+    const {x,y,tab}=gesture;
+    gesture=null;
+    const dx=event.clientX-x;
+    const dy=event.clientY-y;
+    const distance=Math.min(96,Math.max(64,innerWidth*.18));
+    if(Math.abs(dx)<distance||Math.abs(dx)<Math.abs(dy)*1.15||
+      !tab.classList.contains('active')||!canSwipe(tab.dataset.tab))return;
+    const step=dx<0?1:-1;
+    const next=tabs[tabs.indexOf(tab)+step];
+    if(!next)return;
+    transition?.cancel();
+    switchTab(next.dataset.tab,next);
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const panel=document.getElementById('panel-'+next.dataset.tab);
+      transition=panel.animate([
+        {transform:`translateX(${step*14}px)`,opacity:.7},
+        {transform:'translateX(0)',opacity:1}
+      ],{duration:180,easing:'ease-out'});
+    }
+  });
+}
+
 // ── TIME UTILS ───────────────────────────────────────────────────
 const t2m=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
 const m2t=m=>{m=((m%1440)+1440)%1440;return`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`};
@@ -1492,7 +1548,11 @@ planModeForm.addEventListener('submit',event=>{
   }
   planMode=mode;
   if(mode==='deadline')setDeadline(value);
-  if(mode==='clock')startClock=clock;
+  if(mode==='clock'){
+    startClock=clock;
+    startAt=t2m(clock);
+    startTimestamp=clockDate(startAt,Date.now()).getTime();
+  }
   if(mode==='delay')startDelay=delay;
   save();
   applyPlanMode();
@@ -2013,6 +2073,7 @@ function deleteTasksWithUndo(ids){
   tasks=tasks.filter(t=>!ids.includes(t.id));
   save();renderTaskList();
   exitSelMode();
+  if(tlTickInterval)renderTimeline();
   showUndoToast(count===1?'Завдання видалено':`${count} ${taskWord(count)} видалено`,()=>{
     for(const {task,index} of removed){
       if(!tasks.some(item=>item.id===task.id))tasks.splice(index,0,task);
@@ -2020,6 +2081,7 @@ function deleteTasksWithUndo(ids){
     const historyIndex=actionHistory.indexOf(snapshot);
     if(historyIndex!==-1)actionHistory.splice(historyIndex,1);
     save();renderTaskList();updateUndoBtn();showToast('Відновлено');
+    if(tlTickInterval)renderTimeline();
   },3000,'plan');
 }
 
@@ -2512,7 +2574,7 @@ function buildTimeline(name){
     schedule.deadlineTimestamp=clockDate(t2m(dlTime),now,true).getTime();
   }else{
     schedule.startTimestamp=planMode==='clock'
-      ?clockDate(t2m(startClock),now,true).getTime()
+      ?startTimestamp??clockDate(t2m(startClock),now).getTime()
       :now+startDelay*MINUTE;
     schedule.startAt=localMinutes(schedule.startTimestamp);
   }
@@ -2574,12 +2636,15 @@ function renderTimeline(shiftCap=null){
   const nowM=nowMin();
   const fromStart=planMode!=='deadline';
   const endName=fromStart?'Завершення завдань':dlName;
-  const anchor=timelineShift?.anchor??(fromStart?startTimestamp:deadlineTimestamp);
+  const now=Date.now();
+  const clockAnchor=planMode==='clock'&&startTimestamp===null
+    ?clockDate(t2m(startClock),now).getTime()
+    :null;
+  const anchor=timelineShift?.anchor??(fromStart?startTimestamp??clockAnchor:deadlineTimestamp);
   const scheduled=anchor!==null;
   renderedStart=scheduled?anchor+(shift-(fromStart?0:total))*MINUTE:null;
   const startM=scheduled?localMinutes(renderedStart):fromStart?plannedStart(nowM):t2m(dlTime)-total;
   const endM=startM+total;
-  const now=Date.now();
   const elapsed=scheduled?Math.floor((now-renderedStart)/MINUTE):fwdDiff(startM,nowM);
   renderedElapsed=scheduled?elapsed:Math.floor(now/MINUTE);
 
@@ -3684,6 +3749,7 @@ if(tasks.length&&tlOrder.length){
 }
 
 setupMobileBack();
+setupTabSwipe();
 
 if(window.matchMedia('(min-width:900px)').matches){
   renderTimeline();

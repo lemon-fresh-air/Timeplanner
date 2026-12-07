@@ -240,6 +240,59 @@ function switchTab(tab,el){
   document.getElementById('scrollArea').scrollTop=0;
 }
 
+function setupTabSwipe(){
+  const space=document.querySelector('.tab-swipe-space');
+  const tabs=[...document.querySelectorAll('.tabs [data-tab]')];
+  const scrollArea=document.getElementById('scrollArea');
+  const freeSpace='#scrollArea, .panel, #taskListInner, .task-card, #tlGroups, .tl-group, .event-list, .tab-swipe-space';
+  let gesture=null;
+  let transition=null;
+
+  function canSwipe(tab){
+    return space.getClientRects().length>0&&settingsScreen.hidden&&
+      !document.querySelector('dialog[open], .sheet-overlay.open')&&
+      !(tab==='plan'&&selMode)&&!(tab==='tl'&&(timelineShift||tlSelected));
+  }
+
+  function start(event){
+    if(event.pointerType!=='touch'||!event.isPrimary||!event.target.matches(freeSpace))return;
+    const tab=tabs.find(button=>button.classList.contains('active'));
+    if(!tab||!canSwipe(tab.dataset.tab))return;
+    gesture={id:event.pointerId,x:event.clientX,y:event.clientY,tab};
+  }
+
+  scrollArea.addEventListener('pointerdown',start);
+  space.addEventListener('pointerdown',start);
+  window.addEventListener('pointerdown',event=>{
+    if(event.pointerType==='touch'&&!event.isPrimary)gesture=null;
+  });
+  window.addEventListener('pointercancel',event=>{
+    if(gesture?.id===event.pointerId)gesture=null;
+  });
+  window.addEventListener('pointerup',event=>{
+    if(gesture?.id!==event.pointerId)return;
+    const {x,y,tab}=gesture;
+    gesture=null;
+    const dx=event.clientX-x;
+    const dy=event.clientY-y;
+    const distance=Math.min(96,Math.max(64,innerWidth*.18));
+    if(Math.abs(dx)<distance||Math.abs(dx)<Math.abs(dy)*1.15||
+      !tab.classList.contains('active')||!canSwipe(tab.dataset.tab))return;
+    const step=dx<0?1:-1;
+    const next=tabs[tabs.indexOf(tab)+step];
+    if(!next)return;
+    transition?.cancel();
+    switchTab(next.dataset.tab,next);
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const panel=document.getElementById('panel-'+next.dataset.tab);
+      transition=panel.animate([
+        {transform:`translateX(${step*14}px)`,opacity:.7},
+        {transform:'translateX(0)',opacity:1}
+      ],{duration:180,easing:'ease-out'});
+    }
+  });
+}
+
 // ── TIME UTILS ───────────────────────────────────────────────────
 const t2m=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
 const m2t=m=>{m=((m%1440)+1440)%1440;return`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`};
@@ -416,7 +469,11 @@ planModeForm.addEventListener('submit',event=>{
   }
   planMode=mode;
   if(mode==='deadline')setDeadline(value);
-  if(mode==='clock')startClock=clock;
+  if(mode==='clock'){
+    startClock=clock;
+    startAt=t2m(clock);
+    startTimestamp=clockDate(startAt,Date.now()).getTime();
+  }
   if(mode==='delay')startDelay=delay;
   save();
   applyPlanMode();
@@ -937,6 +994,7 @@ function deleteTasksWithUndo(ids){
   tasks=tasks.filter(t=>!ids.includes(t.id));
   save();renderTaskList();
   exitSelMode();
+  if(tlTickInterval)renderTimeline();
   showUndoToast(count===1?'Завдання видалено':`${count} ${taskWord(count)} видалено`,()=>{
     for(const {task,index} of removed){
       if(!tasks.some(item=>item.id===task.id))tasks.splice(index,0,task);
@@ -944,6 +1002,7 @@ function deleteTasksWithUndo(ids){
     const historyIndex=actionHistory.indexOf(snapshot);
     if(historyIndex!==-1)actionHistory.splice(historyIndex,1);
     save();renderTaskList();updateUndoBtn();showToast('Відновлено');
+    if(tlTickInterval)renderTimeline();
   },3000,'plan');
 }
 
@@ -1436,7 +1495,7 @@ function buildTimeline(name){
     schedule.deadlineTimestamp=clockDate(t2m(dlTime),now,true).getTime();
   }else{
     schedule.startTimestamp=planMode==='clock'
-      ?clockDate(t2m(startClock),now,true).getTime()
+      ?startTimestamp??clockDate(t2m(startClock),now).getTime()
       :now+startDelay*MINUTE;
     schedule.startAt=localMinutes(schedule.startTimestamp);
   }
@@ -1498,12 +1557,15 @@ function renderTimeline(shiftCap=null){
   const nowM=nowMin();
   const fromStart=planMode!=='deadline';
   const endName=fromStart?'Завершення завдань':dlName;
-  const anchor=timelineShift?.anchor??(fromStart?startTimestamp:deadlineTimestamp);
+  const now=Date.now();
+  const clockAnchor=planMode==='clock'&&startTimestamp===null
+    ?clockDate(t2m(startClock),now).getTime()
+    :null;
+  const anchor=timelineShift?.anchor??(fromStart?startTimestamp??clockAnchor:deadlineTimestamp);
   const scheduled=anchor!==null;
   renderedStart=scheduled?anchor+(shift-(fromStart?0:total))*MINUTE:null;
   const startM=scheduled?localMinutes(renderedStart):fromStart?plannedStart(nowM):t2m(dlTime)-total;
   const endM=startM+total;
-  const now=Date.now();
   const elapsed=scheduled?Math.floor((now-renderedStart)/MINUTE):fwdDiff(startM,nowM);
   renderedElapsed=scheduled?elapsed:Math.floor(now/MINUTE);
 
@@ -2608,6 +2670,7 @@ if(tasks.length&&tlOrder.length){
 }
 
 setupMobileBack();
+setupTabSwipe();
 
 // Block browser text selection everywhere except inputs
 document.addEventListener('selectstart', e=>{
