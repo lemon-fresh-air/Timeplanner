@@ -1693,7 +1693,6 @@ function renderTimeline(shiftCap=null){
         <button class="tl-act tl-del" aria-label="Видалити групу">✕</button>
       </div>
       <div class="tl-tasks-wrap"><div class="tl-tasks-inner" style="max-height:${tasksMaxH}px"><div class="tl-tasks">${subList}</div></div></div>
-      <div class="tl-summary"><div class="tl-summary-inner"><div class="tl-summary-text">${g.tasks.length} ${taskWord(g.tasks.length)}</div></div></div>
     </div>`;
 
     const nameInp=blk.querySelector('.tl-name-inp');
@@ -2150,6 +2149,7 @@ function deletePresetWithUndo(p){
 // ── SAVED EVENTS ────────────────────────────────────────────────
 const eventList=document.getElementById('eventList');
 const eventCurrent=document.getElementById('eventCurrent');
+const eventsPanel=document.getElementById('panel-events');
 
 function timelineFields({
   startAt=null,startTimestamp=null,deadlineTimestamp=null,tlOrder=[],tlCollapsed={},groupNames={}
@@ -2209,9 +2209,9 @@ function eventRow(event,current=false){
   row.innerHTML=`<button type="button" class="event-info"><span class="event-title"></span><span class="event-detail"></span></button>
     <details class="event-menu" name="event-actions"><summary>⋯</summary>
       <div class="event-menu-actions">
-        <button class="settings-row" data-action="edit" type="button">Редагувати назву</button>
+        ${current?'':'<button class="settings-row" data-action="edit" type="button">Редагувати назву</button>'}
         <button class="settings-row" data-action="duplicate" type="button">Дублювати</button>
-        <button class="settings-row danger" data-action="delete" type="button">Видалити</button>
+        ${current?'':'<button class="settings-row danger" data-action="delete" type="button">Видалити</button>'}
       </div>
     </details>`;
   const title=event.name.trim()||'Без назви';
@@ -2222,7 +2222,6 @@ function eventRow(event,current=false){
   const count=event.tasks.length;
   const total=event.tasks.reduce((sum,task)=>sum+task.mins,0);
   row.querySelector('.event-detail').textContent=`${time} · ${count} ${taskWord(count)} · ${total} хв`;
-  if(current){row.querySelector('.event-menu').remove();return row;}
   row.querySelector('summary').setAttribute('aria-label',`Дії для події «${title}»`);
   const menu=row.querySelector('.event-menu');
   menu.querySelector('.event-menu-actions').addEventListener('click',click=>{
@@ -2231,17 +2230,17 @@ function eventRow(event,current=false){
     menu.open=false;
     menu.querySelector('summary').focus();
     if(action==='delete')deleteSavedEvent(event);
-    else if(action==='duplicate')duplicateSavedEvent(event);
+    else if(action==='duplicate')duplicateEvent(current?currentPlan():event);
     else if(switchEvent(event))deadlineNameToggle.click();
   });
   return row;
 }
 
 document.addEventListener('click',event=>{
-  const menu=eventList.querySelector('.event-menu[open]');
+  const menu=eventsPanel.querySelector('.event-menu[open]');
   if(menu&&!menu.contains(event.target))menu.open=false;
 });
-eventList.addEventListener('keydown',event=>{
+eventsPanel.addEventListener('keydown',event=>{
   const menu=event.target.closest('.event-menu[open]');
   if(event.key==='Escape'&&menu){
     menu.open=false;
@@ -2306,7 +2305,7 @@ function switchEvent(target){
   return true;
 }
 
-function duplicateSavedEvent(event){
+function duplicateEvent(event){
   const copy={
     ...event,
     ...timelineFields(event),
@@ -2322,6 +2321,7 @@ function duplicateSavedEvent(event){
     return;
   }
   events=next;
+  document.getElementById('eventEmpty').hidden=true;
   eventList.append(eventRow(copy));
   showToast('Копію події створено');
 }
@@ -2631,7 +2631,7 @@ function setupMobileBack(){
       if(selMode)add('selection',exitSelMode);
     }
     if(timelineShift)add('shift',()=>document.querySelector('.tl-cap')?.dispatchEvent(new Event('cancelshift')));
-    const menuScope=!settingsScreen.hidden?'#settingsScreen':tab==='events'?'#eventList':null;
+    const menuScope=!settingsScreen.hidden?'#settingsScreen':tab==='events'?'#panel-events':null;
     for(const menu of menuScope?document.querySelectorAll(menuScope+' details[open]'):[]){
       add(menu,()=>{menu.open=false;menu.querySelector('summary').focus({preventScroll:true});});
     }
@@ -2721,7 +2721,7 @@ function setupMobileBack(){
 
   const observer=new MutationObserver(record);
   for(const element of [settingsScreen,deadlineNameForm,
-    document.querySelector('.tabs'),eventList,document.getElementById('tlGroups'),document.getElementById('selBar'),
+    document.querySelector('.tabs'),eventsPanel,document.getElementById('tlGroups'),document.getElementById('selBar'),
     ...document.querySelectorAll('.sheet-overlay, dialog')]){
     observer.observe(element,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','open','inert']});
   }

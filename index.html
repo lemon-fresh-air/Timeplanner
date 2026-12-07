@@ -520,11 +520,6 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-tasks-wrap.clipped::after{content:'';position:absolute;left:0;right:0;bottom:0;height:18px;pointer-events:none}
 .tl-block.collapsed .tl-tasks-wrap{grid-template-rows:0fr}
 .tl-block.collapsed .tl-tasks{opacity:0}
-.tl-summary{display:grid;grid-template-rows:0fr;transition:grid-template-rows .32s cubic-bezier(.4,0,.2,1)}
-.tl-summary>.tl-summary-inner{overflow:hidden;min-height:0}
-.tl-summary-text{color:rgba(255,255,255,.78);padding-top:4px;opacity:0;transition:opacity .18s ease}
-.tl-block.collapsed .tl-summary{grid-template-rows:1fr}
-.tl-block.collapsed .tl-summary-text{opacity:1;transition-delay:.1s}
 .tl-task-row{display:flex;align-items:baseline;gap:8px;color:rgba(255,255,255,.9);padding:9px 0;border-bottom:1px solid rgba(255,255,255,.1)}
 .tl-task-row:last-child{border-bottom:none}
 .tl-task-start{color:rgba(255,255,255,.7);flex-shrink:0;min-width:40px;}
@@ -644,13 +639,12 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .tl-name-inp,.tl-cap-name{font-size:16px;font-weight:700}
 .tl-task-row{font-size:16px;font-weight:400}
 .tl-task-start,.tl-task-row.tl-now .tl-task-name{font-weight:600}
-.tl-end-name,.tl-dur-label,.tl-task-dur,.tl-task-progress,.tl-summary-text{
+.tl-end-name,.tl-dur-label,.tl-task-dur,.tl-task-progress{
   font-size:14px;font-weight:600;
 }
 .tl-hl,.tl-cap-lbl,.tl-now-banner{font-size:12px;font-weight:600}
 
 .tl-task-name{white-space:normal;overflow-wrap:anywhere}
-.tl-summary-text{padding:4px 8px 2px 40px;color:var(--text2)}
 #app-update{padding:8px 16px;background:var(--surface2);color:var(--text);font-size:14px}
 #app-update button{min-height:44px;margin-inline-start:8px;padding:0 12px;border:0;border-radius:var(--r-xs);background:var(--text);color:var(--bg);font:inherit;cursor:pointer}
 .app-version{padding:8px 12px;color:var(--text2);font-size:12px}
@@ -922,7 +916,7 @@ if ('serviceWorker' in navigator) {
     </div>
   </div>
 
-  <p class="app-version">Версія 0.23</p>
+  <p class="app-version">Версія 0.23.1</p>
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
 </section>
 <dialog class="add-task-dialog" id="addTaskDialog" aria-labelledby="addTaskTitle">
@@ -2767,7 +2761,6 @@ function renderTimeline(shiftCap=null){
         <button class="tl-act tl-del" aria-label="Видалити групу">✕</button>
       </div>
       <div class="tl-tasks-wrap"><div class="tl-tasks-inner" style="max-height:${tasksMaxH}px"><div class="tl-tasks">${subList}</div></div></div>
-      <div class="tl-summary"><div class="tl-summary-inner"><div class="tl-summary-text">${g.tasks.length} ${taskWord(g.tasks.length)}</div></div></div>
     </div>`;
 
     const nameInp=blk.querySelector('.tl-name-inp');
@@ -3224,6 +3217,7 @@ function deletePresetWithUndo(p){
 // ── SAVED EVENTS ────────────────────────────────────────────────
 const eventList=document.getElementById('eventList');
 const eventCurrent=document.getElementById('eventCurrent');
+const eventsPanel=document.getElementById('panel-events');
 
 function timelineFields({
   startAt=null,startTimestamp=null,deadlineTimestamp=null,tlOrder=[],tlCollapsed={},groupNames={}
@@ -3283,9 +3277,9 @@ function eventRow(event,current=false){
   row.innerHTML=`<button type="button" class="event-info"><span class="event-title"></span><span class="event-detail"></span></button>
     <details class="event-menu" name="event-actions"><summary>⋯</summary>
       <div class="event-menu-actions">
-        <button class="settings-row" data-action="edit" type="button">Редагувати назву</button>
+        ${current?'':'<button class="settings-row" data-action="edit" type="button">Редагувати назву</button>'}
         <button class="settings-row" data-action="duplicate" type="button">Дублювати</button>
-        <button class="settings-row danger" data-action="delete" type="button">Видалити</button>
+        ${current?'':'<button class="settings-row danger" data-action="delete" type="button">Видалити</button>'}
       </div>
     </details>`;
   const title=event.name.trim()||'Без назви';
@@ -3296,7 +3290,6 @@ function eventRow(event,current=false){
   const count=event.tasks.length;
   const total=event.tasks.reduce((sum,task)=>sum+task.mins,0);
   row.querySelector('.event-detail').textContent=`${time} · ${count} ${taskWord(count)} · ${total} хв`;
-  if(current){row.querySelector('.event-menu').remove();return row;}
   row.querySelector('summary').setAttribute('aria-label',`Дії для події «${title}»`);
   const menu=row.querySelector('.event-menu');
   menu.querySelector('.event-menu-actions').addEventListener('click',click=>{
@@ -3305,17 +3298,17 @@ function eventRow(event,current=false){
     menu.open=false;
     menu.querySelector('summary').focus();
     if(action==='delete')deleteSavedEvent(event);
-    else if(action==='duplicate')duplicateSavedEvent(event);
+    else if(action==='duplicate')duplicateEvent(current?currentPlan():event);
     else if(switchEvent(event))deadlineNameToggle.click();
   });
   return row;
 }
 
 document.addEventListener('click',event=>{
-  const menu=eventList.querySelector('.event-menu[open]');
+  const menu=eventsPanel.querySelector('.event-menu[open]');
   if(menu&&!menu.contains(event.target))menu.open=false;
 });
-eventList.addEventListener('keydown',event=>{
+eventsPanel.addEventListener('keydown',event=>{
   const menu=event.target.closest('.event-menu[open]');
   if(event.key==='Escape'&&menu){
     menu.open=false;
@@ -3380,7 +3373,7 @@ function switchEvent(target){
   return true;
 }
 
-function duplicateSavedEvent(event){
+function duplicateEvent(event){
   const copy={
     ...event,
     ...timelineFields(event),
@@ -3396,6 +3389,7 @@ function duplicateSavedEvent(event){
     return;
   }
   events=next;
+  document.getElementById('eventEmpty').hidden=true;
   eventList.append(eventRow(copy));
   showToast('Копію події створено');
 }
@@ -3705,7 +3699,7 @@ function setupMobileBack(){
       if(selMode)add('selection',exitSelMode);
     }
     if(timelineShift)add('shift',()=>document.querySelector('.tl-cap')?.dispatchEvent(new Event('cancelshift')));
-    const menuScope=!settingsScreen.hidden?'#settingsScreen':tab==='events'?'#eventList':null;
+    const menuScope=!settingsScreen.hidden?'#settingsScreen':tab==='events'?'#panel-events':null;
     for(const menu of menuScope?document.querySelectorAll(menuScope+' details[open]'):[]){
       add(menu,()=>{menu.open=false;menu.querySelector('summary').focus({preventScroll:true});});
     }
@@ -3795,7 +3789,7 @@ function setupMobileBack(){
 
   const observer=new MutationObserver(record);
   for(const element of [settingsScreen,deadlineNameForm,
-    document.querySelector('.tabs'),eventList,document.getElementById('tlGroups'),document.getElementById('selBar'),
+    document.querySelector('.tabs'),eventsPanel,document.getElementById('tlGroups'),document.getElementById('selBar'),
     ...document.querySelectorAll('.sheet-overlay, dialog')]){
     observer.observe(element,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','open','inert']});
   }
