@@ -17,6 +17,10 @@ const cName=id=>COLORS.find(c=>c.id===id)?.name||'';
 // task: {id, name, mins, colorId}
 let tasks=[], presets=[], dlTime='18:00', dlName='', planMode='deadline', startAt=null;
 let events=[], activeEventId=null;
+const TRASH_RETENTION_OPTIONS=[1,7,14,30];
+const DAY_MS=86400000;
+let trashedEvents=[], trashRetentionDays=7;
+let trashExpiryTimer;
 let startClock='', startDelay=5, startTimestamp=null, deadlineTimestamp=null;
 let firstTaskColorId=null;
 let accentColorId='c3';
@@ -31,13 +35,15 @@ function createBlankTask(previous){
 
 // ── PERSIST ──────────────────────────────────────────────────────
 function save(overrides={}){
-  localStorage.setItem('kmt6',JSON.stringify({tasks,presets,dlTime,dlName,planMode,startAt,startClock,startDelay,startTimestamp,deadlineTimestamp,firstTaskColorId,tlOrder,tlCollapsed,groupNames,events,activeEventId,...overrides}));
+  localStorage.setItem('kmt6',JSON.stringify({tasks,presets,dlTime,dlName,planMode,startAt,startClock,startDelay,startTimestamp,deadlineTimestamp,firstTaskColorId,tlOrder,tlCollapsed,groupNames,events,activeEventId,trashedEvents,trashRetentionDays,...overrides}));
 }
 function load(){
   try{
     const d=JSON.parse(localStorage.getItem('kmt6')||'{}');
     tasks=d.tasks||[];presets=d.presets||defPresets();
     events=Array.isArray(d.events)?d.events:[];
+    trashedEvents=validTrash(d.trashedEvents)?d.trashedEvents:[];
+    trashRetentionDays=TRASH_RETENTION_OPTIONS.includes(d.trashRetentionDays)?d.trashRetentionDays:7;
     activeEventId=typeof d.activeEventId==='string'?d.activeEventId:null;
     dlTime=isClockTime(d.dlTime)?d.dlTime:'18:00';dlName=d.dlName||'';
     planMode=d.planMode==='clock'?'clock':['start','delay'].includes(d.planMode)?'delay':'deadline';
@@ -182,6 +188,7 @@ const settingsScreen=document.getElementById('settingsScreen');
 const appShell=settingsScreen.closest('.app');
 function openSettings(){
   if(!settingsScreen.hidden)return;
+  refreshTrash();
   const settingsButton=document.getElementById('menuBtn');
   settingsButton.setAttribute('aria-expanded','true');
   settingsButton.setAttribute('aria-current','page');
@@ -900,11 +907,12 @@ function updateUndoBtn(){
   }
 }
 
-function restoreHistorySnapshot(snap){
+function restoreHistorySnapshot(snap,alreadySaved=false){
   ({tasks,dlTime,dlName,planMode,startClock,startDelay,startAt,startTimestamp,deadlineTimestamp,activeEventId,tlOrder,tlCollapsed,groupNames}=snap);
   applyPlanMode();
   if(tlTickInterval)renderTimeline();
-  save(); renderTaskList();
+  if(!alreadySaved)save();
+  renderTaskList();
   updateDlTimeDisplay();
   closeDeadlineName();
   updateUndoBtn();
@@ -912,8 +920,9 @@ function restoreHistorySnapshot(snap){
 
 function undoAction(){
   if(!actionHistory.length)return;
+  const latest=actionHistory.at(-1);
+  if(latest.trashEntry)return undoActiveEventDeletion(latest);
   const snapshot=actionHistory.pop();
-  if(snapshot===eventUndoSnapshot)hideUndoToast();
   restoreHistorySnapshot(snapshot);
   showToast(actionHistory.length?`Відновлено · ще ${actionHistory.length}`:'Відновлено');
 }
@@ -933,7 +942,6 @@ function resetTimelineState(){
 }
 
 const deleteEventDialog=document.getElementById('deleteEventDialog');
-let eventUndoSnapshot=null;
 
 function clearEvent(){
   if(!confirm('Очистити подію і всі завдання?'))return;
@@ -945,13 +953,18 @@ function clearEvent(){
 function resetEvent(message,deleteCurrent=false){
   const next=emptyPlan();
   const remaining=deleteCurrent?events.filter(event=>event.id!==activeEventId):events;
+  const entry=deleteCurrent?trashEntry(archivedPlan(currentPlan())):null;
+  const trash=entry?[entry,...unexpiredTrash()]:trashedEvents;
   try{
-    save({...next,events:remaining,activeEventId:deleteCurrent?null:activeEventId});
+    save({...next,events:remaining,activeEventId:deleteCurrent?null:activeEventId,trashedEvents:trash});
   }catch{
     showToast('Не вдалося зберегти зміни');
     return null;
   }
   pushHistory();
+  if(entry)actionHistory.at(-1).trashEntry=entry;
+  trashedEvents=trash;
+  if(entry)refreshTrash();
   ({tasks,dlTime,dlName,planMode,startClock,startDelay}=next);
   events=remaining;
   if(deleteCurrent)activeEventId=null;
@@ -969,15 +982,7 @@ document.getElementById('deleteEventConfirm').addEventListener('click',()=>{
   const snapshot=resetEvent('Подію видалено',true);
   if(!snapshot)return;
   switchTab('plan',document.querySelector('[data-tab="plan"]'));
-  showUndoToast('Подію видалено',()=>{
-    const index=actionHistory.indexOf(snapshot);
-    if(index!==-1)actionHistory.splice(index,1);
-    const restoredIds=new Set(snapshot.tasks.map(task=>task.id));
-    const addedTasks=tasks.filter(task=>!restoredIds.has(task.id));
-    restoreHistorySnapshot({...snapshot,tasks:[...snapshot.tasks,...addedTasks]});
-    showToast('Подію відновлено');
-  },3000,'plan');
-  eventUndoSnapshot=snapshot;
+  showUndoToast('Подію переміщено в кошик',()=>undoActiveEventDeletion(snapshot),3000,'plan');
   document.querySelector('#undoToast .undo-btn').focus({preventScroll:true});
 });
 deleteEventDialog.addEventListener('close',()=>{
@@ -1947,7 +1952,6 @@ function showUndoToast(msg,action,duration,scope){
   undoToastTimer=setTimeout(hideUndoToast,duration);
 }
 function hideUndoToast(){
-  eventUndoSnapshot=null;
   clearTimeout(undoToastTimer);
   undoToastAction=null;
   undoToastScope=null;
@@ -2174,11 +2178,14 @@ function eventMatchesPlan(event,plan){
 
 function archivedPlan(plan){
   if(!activeEventId&&eventMatchesPlan({...emptyPlan(),name:''},plan))return null;
-  let id=activeEventId;
-  if(!id){
-    do{id=uid()}while(events.some(event=>event.id===id));
-  }
-  return {id,...plan,tasks:plan.tasks.map(task=>({...task}))};
+  return {id:activeEventId??newEventId(),...plan,tasks:plan.tasks.map(task=>({...task}))};
+}
+
+function newEventId(){
+  let id;
+  do{id=uid()}while(id===activeEventId||events.some(event=>event.id===id)||
+    trashedEvents.some(entry=>entry.event.id===id));
+  return id;
 }
 
 function updateEventList(record){
@@ -2203,6 +2210,7 @@ function eventRow(event,current=false){
     <details class="event-menu" name="event-actions"><summary>⋯</summary>
       <div class="event-menu-actions">
         <button class="settings-row" data-action="edit" type="button">Редагувати назву</button>
+        <button class="settings-row" data-action="duplicate" type="button">Дублювати</button>
         <button class="settings-row danger" data-action="delete" type="button">Видалити</button>
       </div>
     </details>`;
@@ -2223,6 +2231,7 @@ function eventRow(event,current=false){
     menu.open=false;
     menu.querySelector('summary').focus();
     if(action==='delete')deleteSavedEvent(event);
+    else if(action==='duplicate')duplicateSavedEvent(event);
     else if(switchEvent(event))deadlineNameToggle.click();
   });
   return row;
@@ -2297,30 +2306,149 @@ function switchEvent(target){
   return true;
 }
 
-function deleteSavedEvent(event){
-  const index=events.indexOf(event);
-  const next=events.filter(item=>item.id!==event.id);
+function duplicateSavedEvent(event){
+  const copy={
+    ...event,
+    ...timelineFields(event),
+    id:newEventId(),
+    name:`${event.name.trim()||'Без назви'} (копія)`,
+    tasks:event.tasks.map(task=>({...task}))
+  };
+  const next=[...events,copy];
   try{
     save({events:next});
+  }catch{
+    showToast('Не вдалося дублювати подію');
+    return;
+  }
+  events=next;
+  eventList.append(eventRow(copy));
+  showToast('Копію події створено');
+}
+
+function trashEntry(event){
+  if(!event)return null;
+  return {event,expiresAt:new Date(Date.now()+trashRetentionDays*DAY_MS).toISOString()};
+}
+
+function unexpiredTrash(entries=trashedEvents){
+  const now=Date.now();
+  return entries.filter(entry=>Date.parse(entry.expiresAt)>now);
+}
+
+const trashRetention=document.getElementById('trashRetention');
+const trashList=document.getElementById('trashList');
+const trashSummary=document.querySelector('#trashSetting summary');
+
+function refreshTrash(){
+  const live=unexpiredTrash();
+  clearTimeout(trashExpiryTimer);
+  if(live.length!==trashedEvents.length){
+    try{
+      save({trashedEvents:live});
+      trashedEvents=live;
+    }catch{}
+    const expiredDeletion=actionHistory.findLastIndex(snapshot=>snapshot.trashEntry&&!live.includes(snapshot.trashEntry));
+    if(expiredDeletion!==-1){
+      actionHistory.splice(0,expiredDeletion+1);
+      updateUndoBtn();
+    }
+  }
+  if(live.length){
+    const nextExpiry=live.reduce((next,entry)=>Math.min(next,Date.parse(entry.expiresAt)),Infinity);
+    trashExpiryTimer=setTimeout(refreshTrash,Math.min(nextExpiry-Date.now()+1,2147483647));
+  }
+  trashRetention.value=trashRetentionDays;
+  document.getElementById('trashCount').textContent=live.length||'';
+  document.getElementById('trashEmpty').hidden=live.length>0;
+  const dateFormat=new Intl.DateTimeFormat('uk',{dateStyle:'medium',timeStyle:'short'});
+  const rows=live.map(entry=>{
+    const row=document.createElement('li');
+    row.className='settings-row';
+    const description=document.createElement('span');
+    description.textContent=entry.event.name.trim()||'Без назви';
+    const expiry=document.createElement('small');
+    expiry.textContent='Зберігається до '+dateFormat.format(new Date(entry.expiresAt));
+    description.append(expiry);
+    const restore=document.createElement('button');
+    restore.type='button';
+    restore.className='trash-restore';
+    restore.textContent='Відновити';
+    restore.setAttribute('aria-label',`Відновити подію «${entry.event.name.trim()||'Без назви'}»`);
+    restore.addEventListener('click',()=>restoreTrashedEvent(entry));
+    row.append(description,restore);
+    return row;
+  });
+  if(trashList.contains(document.activeElement))trashSummary.focus({preventScroll:true});
+  trashList.replaceChildren(...rows);
+}
+
+trashRetention.addEventListener('change',()=>{
+  const days=Number(trashRetention.value);
+  if(!TRASH_RETENTION_OPTIONS.includes(days))return;
+  try{
+    save({trashRetentionDays:days});
+    trashRetentionDays=days;
+  }catch{
+    trashRetention.value=trashRetentionDays;
+    showToast('Не вдалося зберегти термін');
+  }
+});
+
+function restoreTrashedEvent(entry,plan,position=events.length){
+  const live=unexpiredTrash();
+  if(!live.includes(entry)){
+    refreshTrash();
+    showToast('Події вже немає в кошику');
+    return false;
+  }
+  const {event}=entry;
+  const id=event.id===activeEventId||events.some(item=>item.id===event.id)?newEventId():event.id;
+  const nextEvents=[...events];
+  nextEvents.splice(position,0,{...event,id});
+  const nextTrash=live.filter(item=>item!==entry);
+  const nextPlan=plan?{...plan,activeEventId:id}:null;
+  try{
+    save({...nextPlan,events:nextEvents,trashedEvents:nextTrash});
+  }catch{
+    showToast('Не вдалося відновити подію');
+    return false;
+  }
+  events=nextEvents;
+  trashedEvents=nextTrash;
+  actionHistory=actionHistory.filter(snapshot=>snapshot.trashEntry!==entry);
+  if(nextPlan)restoreHistorySnapshot(nextPlan,true);
+  else updateUndoBtn();
+  refreshTrash();
+  if(document.getElementById('panel-events').classList.contains('active'))renderEventLibrary();
+  showToast('Подію відновлено');
+  return true;
+}
+
+function undoActiveEventDeletion(snapshot){
+  const {trashEntry:entry,...plan}=snapshot;
+  if(!entry)return;
+  const restoredIds=new Set(plan.tasks.map(task=>task.id));
+  const addedTasks=tasks.filter(task=>!restoredIds.has(task.id));
+  if(restoreTrashedEvent(entry,{...plan,tasks:[...plan.tasks,...addedTasks]}))hideUndoToast();
+}
+
+function deleteSavedEvent(event){
+  const index=events.indexOf(event);
+  const entry=trashEntry(event);
+  const next=events.filter(item=>item!==event);
+  const trash=[entry,...unexpiredTrash()];
+  try{
+    save({events:next,trashedEvents:trash});
   }catch{
     showToast('Не вдалося видалити подію');
     return;
   }
   events=next;
+  trashedEvents=trash;
+  refreshTrash();
   renderEventLibrary();
-  showUndoToast('Подію видалено',()=>{
-    const restored=[...events];
-    restored.splice(index,0,event);
-    try{
-      save({events:restored});
-    }catch{
-      showToast('Не вдалося відновити подію');
-      return;
-    }
-    events=restored;
-    if(document.getElementById('panel-events').classList.contains('active'))renderEventLibrary();
-    showToast('Подію відновлено');
-  },5000);
+  showUndoToast('Подію переміщено в кошик',()=>restoreTrashedEvent(entry,null,index),5000);
   document.querySelector('#undoToast .undo-btn').focus({preventScroll:true});
 }
 
@@ -2329,12 +2457,13 @@ function exportJSON(){
   const data={
     format:'timeplanner-backup',
     appId:'timeplanner',
-    formatVersion:4,
+    formatVersion:5,
     exportedAt:new Date().toISOString(),
     data:{
       event:{name:plan.name,time:dlTime},
       schedule:{planMode,startClock,startDelay,...timelineFields(plan)},
       tasks,presets,activeEventId,events:events.filter(event=>event.id!==activeEventId),
+      trashedEvents:unexpiredTrash(),trashRetentionDays,
     },
   };
   const json=JSON.stringify(data,null,2);
@@ -2379,6 +2508,12 @@ function validSavedEvents(list){
   });
 }
 
+function validTrash(list){
+  return Array.isArray(list)&&list.every(entry=>
+    typeof entry?.expiresAt==='string'&&Number.isFinite(Date.parse(entry.expiresAt))&&
+    validSavedEvents([entry.event]));
+}
+
 function importJSON(e){
   const file=e.target.files[0];
   if(!file) return;
@@ -2386,14 +2521,17 @@ function importJSON(e){
   reader.onload=ev=>{
     try{
       const backup=JSON.parse(ev.target.result);
-      const modern=backup?.format==='timeplanner-backup'&&backup.appId==='timeplanner'&&[2,3,4].includes(backup.formatVersion);
+      const modern=backup?.format==='timeplanner-backup'&&backup.appId==='timeplanner'&&[2,3,4,5].includes(backup.formatVersion);
       const legacy=backup?.version===1&&backup.format===undefined;
       const data=modern?backup.data:legacy?backup:null;
       const schedule=modern?data?.schedule:null;
       const importedEvents=modern&&backup.formatVersion>=3?data?.events:[];
-      const importedActiveId=modern&&backup.formatVersion===4?data?.activeEventId:null;
+      const importedActiveId=modern&&backup.formatVersion>=4?data?.activeEventId:null;
+      const hasTrash=modern&&backup.formatVersion===5;
+      const importedTrash=hasTrash?data?.trashedEvents:[];
       const taskList=list=>Array.isArray(list)&&list.every(task=>task&&typeof task==='object');
-      if(!validSavedEvents(importedEvents)||importedActiveId!=null&&
+      if(!validSavedEvents(importedEvents)||!validTrash(importedTrash)||
+        hasTrash&&!TRASH_RETENTION_OPTIONS.includes(data?.trashRetentionDays)||importedActiveId!=null&&
         (typeof importedActiveId!=='string'||!importedActiveId||importedEvents.some(event=>event.id===importedActiveId))||
         !taskList(data?.tasks)||data.presets!=null&&(!Array.isArray(data.presets)||
         !data.presets.every(preset=>typeof preset?.name==='string'&&taskList(preset.tasks??[])))||
@@ -2419,7 +2557,14 @@ function importJSON(e){
         })),
         presets:[...presets],
         events:[...events],
+        trashedEvents:unexpiredTrash(),
+        trashRetentionDays:hasTrash?data.trashRetentionDays:trashRetentionDays,
       };
+      for(const entry of unexpiredTrash(importedTrash)){
+        if(!next.trashedEvents.some(item=>item.expiresAt===entry.expiresAt&&
+          item.event.id===entry.event.id&&eventMatchesPlan(item.event,entry.event)))next.trashedEvents.push(entry);
+      }
+      next.trashedEvents.sort((a,b)=>Date.parse(b.expiresAt)-Date.parse(a.expiresAt));
       if(schedule?.startAt===undefined&&next.startTimestamp!==null)next.startAt=localMinutes(next.startTimestamp);
       for(const preset of data.presets??[]){
         if(!next.presets.some(item=>item.name===preset.name)){
@@ -2454,7 +2599,8 @@ function importJSON(e){
       timelineShift=null;
       resetTimelineState();
       ({activeEventId,dlName,dlTime,planMode,startClock,startDelay,startTimestamp,deadlineTimestamp,
-        startAt,tlOrder,tlCollapsed,groupNames,tasks,presets,events}=next);
+        startAt,tlOrder,tlCollapsed,groupNames,tasks,presets,events,trashedEvents,trashRetentionDays}=next);
+      refreshTrash();
       renderTaskList();
       applyPlanMode();
       updateDlTimeDisplay();
@@ -2629,7 +2775,7 @@ document.getElementById('addWithColor').addEventListener('click',()=>{
   openColorSheet('add');
   document.querySelector('#colorGrid .color-swatch')?.focus();
 });
-load();applyTheme();applyNumbering();applyPlanMode();renderTaskList();
+load();refreshTrash();applyTheme();applyNumbering();applyPlanMode();renderTaskList();
 updateDlTimeDisplay();
 closeDeadlineName();
 setInterval(updateStartModePreview,10000);

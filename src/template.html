@@ -172,11 +172,28 @@
     <div class="settings-card">
       <button class="settings-row" onclick="exportJSON()"><span>⬆</span> Експорт JSON</button>
       <button class="settings-row" onclick="triggerImport()"><span>⬇</span> Імпорт JSON</button>
+      <details class="button-accent-setting" id="trashSetting">
+        <summary class="settings-row">
+          <span>Кошик</span><span class="settings-value" id="trashCount"></span>
+          <svg class="accent-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+        </summary>
+        <label class="settings-row settings-switch">
+          <span>Термін зберігання<small>Для наступних видалень</small></span>
+          <select class="settings-value trash-retention" id="trashRetention">
+            <option value="1">1 день</option>
+            <option value="7">7 днів</option>
+            <option value="14">14 днів</option>
+            <option value="30">30 днів</option>
+          </select>
+        </label>
+        <p class="trash-empty" id="trashEmpty">Кошик порожній</p>
+        <ul class="trash-list" id="trashList" aria-label="Видалені події"></ul>
+      </details>
       <button class="settings-row danger" onclick="clearEvent()"><span>🗑</span> Очистити подію</button>
     </div>
   </div>
 
-  <p class="app-version">Версія 0.22.1</p>
+  <p class="app-version">Версія 0.23</p>
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="importJSON(event)">
 </section>
 <dialog class="add-task-dialog" id="addTaskDialog" aria-labelledby="addTaskTitle">
@@ -306,7 +323,7 @@
 <dialog class="delete-event-dialog" id="deleteEventDialog" aria-labelledby="deleteEventTitle" aria-describedby="deleteEventDescription">
   <form method="dialog">
     <h2 id="deleteEventTitle">Видалити цю подію?</h2>
-    <p id="deleteEventDescription">Подію та всі її завдання буде видалено.</p>
+    <p id="deleteEventDescription">Подія та її завдання перемістяться до кошика в налаштуваннях.</p>
     <div class="delete-event-actions">
       <button value="cancel" autofocus>Залишити</button>
       <button class="delete-event-confirm" id="deleteEventConfirm" type="button">Видалити</button>
